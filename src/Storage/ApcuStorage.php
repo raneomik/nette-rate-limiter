@@ -14,7 +14,7 @@ use Symfony\Component\RateLimiter\Storage\StorageInterface;
  */
 final class ApcuStorage implements StorageInterface
 {
-    private const string Prefix = 'nette-rate-limiter:';
+    private const string Prefix = 'apcu-rate-limiter:';
 
     public static function isActive(): bool
     {

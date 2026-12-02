@@ -52,6 +52,7 @@ return ECSConfig::configure()
     )
 
     ->withSkip([
+        '*/output/*',
         StandaloneLineInMultilineArrayFixer::class,
         SingleLineEmptyBodyFixer::class, // @phpstan-ignore-line
         PhpUnitInternalClassFixer::class, // @phpstan-ignore-line

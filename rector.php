@@ -10,6 +10,8 @@ return RectorConfig::configure()
         __DIR__ . '/tests',
     ])
 
+    ->withSkip(['*/output/*'])
+
     ->withPhpSets(php83: true)
 
     ->withPreparedSets(

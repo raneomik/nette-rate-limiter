@@ -45,15 +45,15 @@ final class ApcuStorageTest extends TestCase
 
     public function testExpiration(): void
     {
-        (new ApcuStorage())->save(new Window('b', 1, 1));
+        (new ApcuStorage())->save(new Window('b', 30, 1));
 
         $entries = array_values(array_filter(
             apcu_cache_info()['cache_list'],
-            static fn (array $entry): bool => str_starts_with((string) $entry['info'], 'nette-rate-limiter:'),
+            static fn (array $entry): bool => str_starts_with((string) $entry['info'], 'apcu-rate-limiter:'),
         ));
 
         Assert::count(1, $entries);
-        Assert::same(1, $entries[0]['ttl']);
+        Assert::same(30, $entries[0]['ttl']);
     }
 
     public function testDisabledApcuNeverLimits(): void

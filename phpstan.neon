@@ -5,6 +5,10 @@ parameters:
         - src
         - tests
 
+    excludePaths:
+        - tests/*/output/*
+        - tests/*/*/output/*
+
     type_coverage:
         return: 50
         param: 35.5
