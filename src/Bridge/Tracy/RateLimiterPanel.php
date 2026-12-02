@@ -7,6 +7,7 @@ namespace Raneomik\NetteRateLimiter\Bridge\Tracy;
 use Raneomik\NetteRateLimiter\Hit;
 use Raneomik\NetteRateLimiter\LimiterDefinition;
 use Raneomik\NetteRateLimiter\Storage\ApcuStorage;
+use Raneomik\NetteRateLimiter\Storage\FileStorage;
 use Tracy;
 
 final class RateLimiterPanel implements Tracy\IBarPanel
@@ -54,9 +55,10 @@ final class RateLimiterPanel implements Tracy\IBarPanel
             $hits = $this->hits;
             $this->hits = [];
             $limiters = $this->limiters;
-            $storage = $this->storage;
+            $storage = ApcuStorage::class === $this->storage && ! ApcuStorage::isActive()
+                ? FileStorage::class . ' (APCu inactive)'
+                : $this->storage;
             $lock = $this->lock ?? 'none';
-            $apcuInactive = ApcuStorage::class === $this->storage && ! ApcuStorage::isActive();
 
             require __DIR__ . '/dist/panel.phtml';
         });

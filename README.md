@@ -2,6 +2,14 @@
 
 [![.github/workflows/ci.yml](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml)
 
+[![.github/workflows/ci.yml](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml)
+[![.github/workflows/coverage.yml](https://github.com/raneomik/nette-rate-limiter/actions/workflows/coverage.yml/badge.svg?style=flat-square)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/coverage.yml)
+[![codecov](https://codecov.io/gh/raneomik/nette-rate-limiter/graph/badge.svg?token=Bc23JJTFL0&style=flat-square)](https://codecov.io/gh/raneomik/nette-rate-limiter)
+[![Mutation Testing](https://github.com/raneomik/nette-rate-limiter/actions/workflows/mutation-test.yml/badge.svg)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/mutation-test.yml)
+[![Mutation testing badge](https://img.shields.io/endpoint?style=flat&url=https%3A%2F%2Fbadge-api.stryker-mutator.io%2Fgithub.com%2Franeomik%2Fnette-rate-limiter%2Fmain)](https://dashboard.stryker-mutator.io/reports/github.com/raneomik/nette-rate-limiter/main)
+
+
+
 _Work In Progress_
 
 🚦 Rate limiting for [Nette](https://nette.org), on top of [symfony/rate-limiter](https://github.com/symfony/rate-limiter).
@@ -9,14 +17,14 @@ _Work In Progress_
 - Limits are declared in neon; code only refers to them by name.
 - `#[RateLimit('name')]` on presenter methods, or `RateLimiter::enforce('name')`.
 - Fixed window, sliding window, token bucket.
-- APCu storage by default, any shared storage otherwise.
+- APCu storage by default (files where APCu is inactive), any shared storage otherwise.
 - Fails open: a broken storage never blocks requests.
 
 ## Requirements
 
 - PHP 8.3+, `nette/application`, `nette/di`, `nette/http`
 - `symfony/rate-limiter` and `symfony/lock` 7.4 or 8.x
-- Optional: `ext-apcu` (default storage), `ext-sysvsem` (default lock), `nette/security` (`key: user`), `tracy/tracy` (panel)
+- Optional: `ext-apcu` (default storage, faster than its file fallback), `ext-sysvsem` (default lock), `nette/security` (`key: user`), `tracy/tracy` (panel)
 
 ## Usage
 
@@ -102,7 +110,7 @@ With `enforce()`, catch the exception around the call.
 
 | Option | Default | Otherwise |
 |--------|---------|-----------|
-| `storage` | `apcu`: one PHP instance | `@service`: a Symfony `StorageInterface` or a PSR-6 pool |
+| `storage` | `apcu`, files in `%tempDir%` where APCu is inactive: one machine | `@service`: a Symfony `StorageInterface` or a PSR-6 pool |
 | `lock` | `semaphore` (files in `%tempDir%` without `ext-sysvsem`): one machine | `@service`: a Symfony `LockFactory`; `false`: none |
 
 Several instances need a shared storage and a shared lock, e.g. with `symfony/cache` and Redis:
@@ -117,7 +125,7 @@ rateLimiter:
 	lock: @rateLimiterLock
 ```
 
-Without APCu (and no other storage), nothing is limited.
+The Tracy panel shows which storage counts, APCu or its file fallback.
 
 If the storage or the lock throws, the request goes through and the exception is logged.
 

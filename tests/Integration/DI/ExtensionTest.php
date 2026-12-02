@@ -118,8 +118,15 @@ final class ExtensionTest extends TestCase
         $container = ContainerFactory::create(self::MemoryStorage . "rateLimiter:\n\tstorage: @memory");
         Assert::same($container->getService('memory'), $container->getService('rateLimiter.storage'));
 
-        $container = ContainerFactory::create("services:\n\tpool: Tests\\Fixtures\\Dummies\\ArrayCachePool\nrateLimiter:\n\tstorage: @pool");
+        $container = ContainerFactory::create(<<<'NEON'
+            services:
+            	pool: Tests\Fixtures\Dummies\ArrayCachePool
+            	otherPool: Tests\Fixtures\Dummies\ArrayCachePool # the pool is the referenced one, not an autowired one
+            rateLimiter:
+            	storage: @pool
+            NEON);
         Assert::type(CacheStorage::class, $container->getService('rateLimiter.storage'));
+        Assert::null($container->getByType(StorageInterface::class, false));
 
         Assert::exception(
             static fn (): \Nette\DI\Container => ContainerFactory::create("services:\n\tsomethingElse: stdClass\nrateLimiter:\n\tstorage: @somethingElse"),

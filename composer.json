@@ -37,7 +37,7 @@
     "tracy/tracy": "^2.12"
   },
   "suggest": {
-    "ext-apcu": "Default storage: counters shared by every thread/worker of one PHP instance",
+    "ext-apcu": "Default storage: counters shared by every thread/worker of one PHP instance; without it, files in %tempDir%",
     "ext-sysvsem": "Default lock (semaphore); without it, the lock falls back to files in %tempDir%",
     "nette/security": "To count per logged-in user (key: user)",
     "tracy/tracy": "To see the limiters hit by a request in the Tracy panel"
@@ -81,6 +81,8 @@
     "ecs": "vendor/bin/ecs check --fix",
     "phpstan": "vendor/bin/phpstan analyse",
     "test": "vendor/bin/tester tests -s -d apc.enable_cli=1",
+    "test-coverage": "vendor/bin/tester -s  -d apc.enable_cli=1 --coverage tests/reports/coverage.xml --coverage-src src -o junit:tests/reports/junit.xml tests",
+    "test-htmlcoverage": "vendor/bin/tester -s  -d apc.enable_cli=1 --coverage tests/reports/coverage.html --coverage-src src tests",
     "infection": "vendor/bin/infection --threads=max --with-uncovered --show-mutations=0",
     "test-cleanup": "rm -rf $(find tests -type d -name output) var tests/reports/*"
   },

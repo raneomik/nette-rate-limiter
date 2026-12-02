@@ -8,6 +8,7 @@ require \dirname(__DIR__, 2) . '/bootstrap.php';
 
 use Raneomik\NetteRateLimiter\Storage\ApcuStorage;
 use Symfony\Component\RateLimiter\Policy\Window;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Tester\Assert;
 use Tester\Environment;
 use Tester\TestCase;
@@ -28,7 +29,7 @@ final class ApcuStorageTest extends TestCase
 
     public function testRoundTrip(): void
     {
-        $storage = new ApcuStorage();
+        $storage = $this->storage();
         $window = new Window('a', 10, 3);
 
         $storage->save($window);
@@ -40,12 +41,12 @@ final class ApcuStorageTest extends TestCase
 
     public function testUnknownIdIsNull(): void
     {
-        Assert::null((new ApcuStorage())->fetch('nope'));
+        Assert::null($this->storage()->fetch('nope'));
     }
 
     public function testExpiration(): void
     {
-        (new ApcuStorage())->save(new Window('b', 30, 1));
+        $this->storage()->save(new Window('b', 30, 1));
 
         $entries = array_values(array_filter(
             apcu_cache_info()['cache_list'],
@@ -56,15 +57,9 @@ final class ApcuStorageTest extends TestCase
         Assert::same(30, $entries[0]['ttl']);
     }
 
-    public function testDisabledApcuNeverLimits(): void
+    private function storage(): ApcuStorage
     {
-        $output = shell_exec(\sprintf(
-            '%s -d apc.enable_cli=0 %s',
-            escapeshellarg(\PHP_BINARY),
-            escapeshellarg(\dirname(__DIR__, 2) . '/fixtures/apcu_disabled.php'),
-        ));
-
-        Assert::same('{"accepted":5,"active":false}', trim((string) $output));
+        return new ApcuStorage(new InMemoryStorage()); // never used: APCu is active here
     }
 }
 

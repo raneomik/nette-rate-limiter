@@ -10,6 +10,7 @@ use Raneomik\NetteRateLimiter\Storage\ApcuStorage;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\SemaphoreStore;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Tester\Assert;
 use Tester\Environment;
 use Tester\TestCase;
@@ -38,7 +39,7 @@ final class LockConcurrencyTest extends TestCase
             'policy' => 'fixed_window',
             'limit' => 1000,
             'interval' => '1 hour',
-        ], new ApcuStorage(), new LockFactory(new SemaphoreStore()));
+        ], new ApcuStorage(new InMemoryStorage()), new LockFactory(new SemaphoreStore()));
 
         $children = [];
         for ($worker = 0; self::Workers > $worker; ++$worker) {

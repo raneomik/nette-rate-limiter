@@ -18,6 +18,7 @@ use Raneomik\NetteRateLimiter\KeyType;
 use Raneomik\NetteRateLimiter\LimiterDefinition;
 use Raneomik\NetteRateLimiter\RateLimiter;
 use Raneomik\NetteRateLimiter\Storage\ApcuStorage;
+use Raneomik\NetteRateLimiter\Storage\FileStorage;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\FlockStore;
 use Symfony\Component\Lock\Store\SemaphoreStore;
@@ -59,7 +60,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
     public function getConfigSchema(): Nette\Schema\Schema
     {
         return Expect::structure([
-            // 'apcu' or '@service': a Symfony StorageInterface or a PSR-6 pool
+            // 'apcu' (files in %tempDir% where APCu is inactive) or '@service': a Symfony StorageInterface or a PSR-6 pool
             'storage' => Expect::string('apcu'),
             // 'semaphore' (files in %tempDir% without ext-sysvsem), false, or '@service': a Symfony LockFactory
             'lock' => Expect::anyOf(false, Expect::string())->default('semaphore'),
@@ -86,16 +87,17 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
         /** @var Config $config */
         $config = $this->config;
 
+        $directory = $builder->parameters['tempDir'] . '/rate-limiter'; // %tempDir% is not expanded in arguments
         if ('apcu' === $config['storage']) {
             $builder->addDefinition($this->prefix('storage'))
-                ->setFactory(ApcuStorage::class)
+                ->setFactory(ApcuStorage::class, [new Statement(FileStorage::class, [$directory])])
                 ->setAutowired(false);
         }
 
         if ('semaphore' === $config['lock']) {
             [$this->lockLabel, $arguments] = SemaphoreStore::isSupported()
                 ? [SemaphoreStore::class, []]
-                : [FlockStore::class, [$builder->parameters['tempDir'] . '/rate-limiter']]; // %tempDir% is not expanded here
+                : [FlockStore::class, [$directory]];
             $builder->addDefinition($this->prefix('lockFactory'))
                 ->setFactory(LockFactory::class, [new Statement($this->lockLabel, $arguments)])
                 ->setAutowired(false);

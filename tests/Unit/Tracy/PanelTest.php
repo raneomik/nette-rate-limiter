@@ -84,26 +84,15 @@ final class PanelTest extends TestCase
         Assert::contains('storage down', $panel->getPanel());
     }
 
-    public function testPanelWarnsWhenApcuInactive(): void
-    {
-        $output = shell_exec(\sprintf(
-            '%s -d apc.enable_cli=0 %s',
-            escapeshellarg(\PHP_BINARY),
-            escapeshellarg(\dirname(__DIR__, 2) . '/fixtures/panel_apcu_disabled.php'),
-        ));
-
-        [$apcuPanel, $memoryPanel] = explode('---', (string) $output);
-        Assert::contains('APCu is not active: nothing is limited', $apcuPanel);
-        Assert::notContains('APCu is not active', $memoryPanel); // another storage does not need APCu
-    }
-
-    public function testNoWarningWhenApcuActive(): void
+    public function testApcuStorageWhenActive(): void
     {
         if (! ApcuStorage::isActive()) {
             Environment::skip('APCu is not active in this PHP (apc.enable_cli=1 needed).');
         }
 
-        Assert::notContains('APCu is not active', (new RateLimiterPanel([], ApcuStorage::class, null))->getPanel());
+        $html = (new RateLimiterPanel([], ApcuStorage::class, null))->getPanel();
+        Assert::contains('ApcuStorage', $html);
+        Assert::notContains('APCu inactive', $html);
     }
 
     /**
