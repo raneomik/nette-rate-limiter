@@ -105,7 +105,19 @@ With `enforce()`, catch the exception around the call.
 | `storage` | `apcu`: one PHP instance | `@service`: a Symfony `StorageInterface` or a PSR-6 pool |
 | `lock` | `semaphore` (files in `%tempDir%` without `ext-sysvsem`): one machine | `@service`: a Symfony `LockFactory`; `false`: none |
 
-Several instances need a shared storage and a shared lock. Without APCu, nothing is limited.
+Several instances need a shared storage and a shared lock, e.g. with `symfony/cache` and Redis:
+
+```neon
+services:
+	rateLimiterPool: Symfony\Component\Cache\Adapter\RedisAdapter(@redis)
+	rateLimiterLock: Symfony\Component\Lock\LockFactory(Symfony\Component\Lock\Store\RedisStore(@redis))
+
+rateLimiter:
+	storage: @rateLimiterPool
+	lock: @rateLimiterLock
+```
+
+Without APCu (and no other storage), nothing is limited.
 
 If the storage or the lock throws, the request goes through and the exception is logged.
 
