@@ -1,8 +1,6 @@
 # Nette Rate Limiter Extension
 
 [![.github/workflows/ci.yml](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml)
-
-[![.github/workflows/ci.yml](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/ci.yml)
 [![.github/workflows/coverage.yml](https://github.com/raneomik/nette-rate-limiter/actions/workflows/coverage.yml/badge.svg?style=flat-square)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/coverage.yml)
 [![codecov](https://codecov.io/gh/raneomik/nette-rate-limiter/graph/badge.svg?token=Bc23JJTFL0&style=flat-square)](https://codecov.io/gh/raneomik/nette-rate-limiter)
 [![Mutation Testing](https://github.com/raneomik/nette-rate-limiter/actions/workflows/mutation-test.yml/badge.svg)](https://github.com/raneomik/nette-rate-limiter/actions/workflows/mutation-test.yml)
