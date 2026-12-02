@@ -46,30 +46,7 @@ final readonly class AttributeEnforcer
             }
         }
 
-        /** @var array<string, ?string> $limiters name => onExceeded method */
-        $limiters = [];
-        foreach ($methods as [$class, $method]) {
-            if (! method_exists($class, $method)) {
-                continue;
-            }
-
-            foreach ((new \ReflectionMethod($class, $method))->getAttributes(RateLimit::class) as $attribute) {
-                $rateLimit = $attribute->newInstance();
-                if (null !== $rateLimit->onExceeded && ! method_exists($presenter, $rateLimit->onExceeded)) {
-                    throw new \LogicException(\sprintf(
-                        "#[RateLimit('%s', onExceeded: '%s')]: %s has no method %s().",
-                        $rateLimit->name,
-                        $rateLimit->onExceeded,
-                        $presenter::class,
-                        $rateLimit->onExceeded,
-                    ));
-                }
-
-                $limiters[$rateLimit->name] ??= $rateLimit->onExceeded;
-            }
-        }
-
-        foreach ($limiters as $limiter => $onExceeded) {
+        foreach ($this->limiters($methods, $presenter) as $limiter => $onExceeded) {
             try {
                 $this->rateLimiter->enforceInPresenter((string) $limiter, (string) $presenter->getName());
             } catch (TooManyRequestsException $exception) {
@@ -81,6 +58,37 @@ final readonly class AttributeEnforcer
                 throw $exception;
             }
         }
+    }
+
+    /**
+     * @param array<int, array<class-string|string|int, string>> $methods
+     * @return iterable<string, ?string> limiter's name => onExceeded method
+     */
+    private function limiters(array $methods, Presenter $presenter): iterable
+    {
+        $limiters = [];
+        foreach ($methods as [$class, $method]) {
+            if (! method_exists($class, $method)) {
+                continue;
+            }
+
+            $rateLimitAttributes = (new \ReflectionMethod($class, $method))->getAttributes(RateLimit::class);
+            foreach ($rateLimitAttributes as $attribute) {
+                $rateLimit = $attribute->newInstance();
+                if (null !== $rateLimit->onExceeded && ! method_exists($presenter, $rateLimit->onExceeded)) {
+                    throw new \LogicException(\sprintf(
+                        '#[RateLimit(\'%1$s\', onExceeded: \'%2$s\')]: %3$s has no method %2$s().',
+                        $rateLimit->name,
+                        $rateLimit->onExceeded,
+                        $presenter::class,
+                    ));
+                }
+
+                $limiters[$rateLimit->name] ??= $rateLimit->onExceeded;
+            }
+        }
+
+        return $limiters;
     }
 
     /**
