@@ -22,6 +22,7 @@ use Tester\Assert;
 use Tester\TestCase;
 use Tests\Fixtures\Dummies\DummyResponse;
 use Tests\Fixtures\Dummies\FailingStorage;
+use Tracy\Debugger;
 
 /**
  * @testCase
@@ -45,6 +46,7 @@ final class RateLimiterTest extends TestCase
         \assert($exception instanceof TooManyRequestsException);
         Assert::same(429, $exception->getCode());
         Assert::same('a', $exception->getLimiter());
+        Assert::match('Rate limiter "a" refused the request, retry after %d% s.', $exception->getMessage());
         // Symfony rounds the end of the window up: 61 s at most for a 1-minute window
         Assert::true(1 <= $exception->getRetryAfter() && 61 >= $exception->getRetryAfter());
     }
@@ -105,6 +107,17 @@ final class RateLimiterTest extends TestCase
             Assert::null($hit->rateLimit);
             Assert::true($hit->accepted());
         }
+    }
+
+    public function testStorageFailureIsLogged(): void
+    {
+        $logDirectory = __DIR__ . '/../output/' . uniqid('log-', true);
+        @mkdir($logDirectory, recursive: true);
+        Debugger::$logDirectory = $logDirectory;
+
+        $this->rateLimiter(1, new FailingStorage())->enforce('a');
+
+        Assert::contains('storage down', (string) file_get_contents($logDirectory . '/exception.log'));
     }
 
     public function testOnConsumeReceivesHits(): void

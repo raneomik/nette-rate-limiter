@@ -1,0 +1,64 @@
+<?php declare(strict_types=1);
+
+use Raneomik\NetteRateLimiter\Hit;
+use Raneomik\NetteRateLimiter\LimiterDefinition;
+use Tracy\Helpers;
+
+/**
+ * @var $icon string
+ * @var $hits list<Hit>
+ * @var $limiters array<string, LimiterDefinition>
+ * @var $storage string storage class
+ * @var $lock string lock store or service, "none"
+ * @var $apcuInactive bool
+ */
+
+$e = static fn (mixed $value): string => Helpers::escapeHtml((string) $value);
+$short = static fn (string $class): string => substr(strrchr('\\' . $class, '\\') ?: $class, 1);
+?>
+<h1 style="display: flex; align-items: center; gap: 10px;"><?= $icon ?> Rate limiter</h1>
+
+<div class="tracy-inner">
+	<?php if ($apcuInactive): ?>
+		<p style="color:#fff;background:#c00;padding:4px 8px;font-weight:bold">APCu is not active: nothing is limited (apc.enabled, or apc.enable_cli in CLI).</p>
+	<?php endif ?>
+
+	<h2>Hits</h2>
+	<?php if ([] === $hits): ?>
+		<p>No limiter enforced during this request.</p>
+	<?php else: ?>
+		<table>
+			<tr><th>Limiter</th><th>Presenter</th><th>Counter</th><th>Policy</th><th>Remaining</th><th>Status</th></tr>
+			<?php foreach ($hits as $hit): ?>
+				<tr>
+					<td><?= $e($hit->limiter) ?></td>
+					<td><?= $e($hit->presenter ?? '–') ?></td>
+					<td><code><?= $e($hit->counter) ?></code></td>
+					<td><?= $e($hit->policy) ?></td>
+					<td><?= $hit->rateLimit ? $e($hit->rateLimit->getRemainingTokens() . ' / ' . $hit->rateLimit->getLimit()) : '–' ?></td>
+					<td><?php if ($hit->failure): ?>
+						<span style="color:#d80;font-weight:bold">failed, let through:</span> <?= $e($hit->failure->getMessage()) ?>
+					<?php elseif (! $hit->accepted()): ?>
+						<span style="color:#c00;font-weight:bold">blocked</span>, retry after <?= $e(max(1, $hit->rateLimit?->getRetryAfter()->getTimestamp() - time())) ?> s
+					<?php else: ?>
+						accepted
+					<?php endif ?></td>
+				</tr>
+			<?php endforeach ?>
+		</table>
+	<?php endif ?>
+
+	<h2>Limiters</h2>
+	<table>
+		<tr><th>Name</th><th>Policy</th><th>Key</th></tr>
+		<?php foreach ($limiters as $definition): ?>
+			<tr><td><?= $e($definition->name) ?></td><td><?= $e($definition->policy) ?></td><td><?= $e($definition->key->value) ?></td></tr>
+		<?php endforeach ?>
+	</table>
+
+	<h2>Backends</h2>
+	<table>
+		<tr><th>Storage</th><td><?= $e($short($storage)) ?></td></tr>
+		<tr><th>Lock</th><td><?= $e($lock) ?></td></tr>
+	</table>
+</div>

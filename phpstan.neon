@@ -6,6 +6,7 @@ parameters:
         - tests
 
     excludePaths:
+        - tests/output/*
         - tests/*/output/*
         - tests/*/*/output/*
 

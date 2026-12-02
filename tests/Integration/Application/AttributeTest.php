@@ -89,6 +89,12 @@ final class AttributeTest extends TestCase
         });
     }
 
+    public function testSignalOfUnknownComponent(): void
+    {
+        // left to Nette's own signal handling: the attribute hook must not fail on it first
+        Assert::noError(fn () => $this->request('GameA', 'free', 'missing-ping'));
+    }
+
     public function testUnknownNameInAttribute(): void
     {
         Assert::exception(fn () => $this->request('GameA', 'unknown'), UnknownLimiterException::class);

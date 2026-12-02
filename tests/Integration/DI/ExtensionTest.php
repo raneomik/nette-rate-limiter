@@ -7,15 +7,18 @@ namespace Tests\Integration\Raneomik\NetteRateLimiter\DI;
 require \dirname(__DIR__, 2) . '/bootstrap.php';
 
 use Nette\DI\InvalidConfigurationException;
+use Raneomik\NetteRateLimiter\Bridge\Tracy\RateLimiterPanel;
 use Raneomik\NetteRateLimiter\Exception\TooManyRequestsException;
 use Raneomik\NetteRateLimiter\KeyType;
 use Raneomik\NetteRateLimiter\RateLimiter;
 use Raneomik\NetteRateLimiter\Storage\ApcuStorage;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\RateLimiter\Storage\CacheStorage;
+use Symfony\Component\RateLimiter\Storage\StorageInterface;
 use Tester\Assert;
 use Tester\TestCase;
 use Tests\Fixtures\ContainerFactory;
+use Tracy\Bar;
 
 /**
  * @testCase
@@ -79,7 +82,7 @@ final class ExtensionTest extends TestCase
      */
     public function provideInvalidConfigurations(): iterable
     {
-        yield 'extends cycle' => ["broken: {extends: other}\n\t\tother: {extends: broken}", '%A%broken%a%cycle%A%'];
+        yield 'extends cycle' => ["broken: {extends: other}\n\t\tother: {extends: broken}", '%A?%broken: extends cycle broken → other → broken%A?%'];
         yield 'extends unknown parent' => ['broken: {extends: nope}', '%A%broken%a%nope%A%'];
         yield 'window without interval' => ['broken: {policy: fixed_window, limit: 5}', '%A%broken%a%interval%A%'];
         yield 'token bucket without rate' => ['broken: {policy: token_bucket, limit: 5}', '%A%broken%a%rate%A%'];
@@ -119,8 +122,86 @@ final class ExtensionTest extends TestCase
         Assert::exception(
             static fn (): \Nette\DI\Container => ContainerFactory::create("services:\n\tsomethingElse: stdClass\nrateLimiter:\n\tstorage: @somethingElse"),
             InvalidConfigurationException::class,
-            'rateLimiter.storage%a%somethingElse%a%',
+            'rateLimiter.storage: service "somethingElse" is a stdClass, not a %a%StorageInterface nor a PSR-6 %a%CacheItemPoolInterface.',
         );
+    }
+
+    public function testStorageReferenceNeedsAt(): void
+    {
+        Assert::exception(
+            static fn (): \Nette\DI\Container => ContainerFactory::create(self::MemoryStorage . "rateLimiter:\n\tstorage: memory"),
+            InvalidConfigurationException::class,
+            'rateLimiter.storage: "memory" is not a "@service" reference to an existing service.',
+        );
+    }
+
+    public function testLockFalseWithLimiter(): void
+    {
+        $rateLimiter = ContainerFactory::create(self::MemoryStorage . <<<'NEON'
+            rateLimiter:
+            	storage: @memory
+            	lock: false
+            	limiters:
+            		a: {policy: fixed_window, limit: 1, interval: 1 minute}
+            NEON)->getByType(RateLimiter::class);
+
+        $rateLimiter->enforce('a');
+        Assert::exception(static fn () => $rateLimiter->enforce('a'), TooManyRequestsException::class);
+    }
+
+    public function testInternalServicesNotAutowired(): void
+    {
+        // the application's own storage and lock factory stay the only autowired ones
+        $container = ContainerFactory::create(self::MemoryStorage . <<<'NEON'
+            	myLock: Symfony\Component\Lock\LockFactory(Symfony\Component\Lock\Store\InMemoryStore())
+            rateLimiter:
+            	limiters:
+            		a: {policy: fixed_window, limit: 1, interval: 1 minute}
+            NEON);
+
+        Assert::same($container->getService('memory'), $container->getByType(StorageInterface::class));
+        Assert::same($container->getService('myLock'), $container->getByType(LockFactory::class));
+    }
+
+    public function testSimilarNamesGetTheirOwnLimiter(): void
+    {
+        $limiters = ContainerFactory::create(self::MemoryStorage . <<<'NEON'
+            rateLimiter:
+            	storage: @memory
+            	limiters:
+            		play-blitz: {policy: fixed_window, limit: 1, interval: 1 minute}
+            		play_blitz: {policy: fixed_window, limit: 2, interval: 1 minute}
+            NEON)->getByType(RateLimiter::class)->limiters();
+
+        Assert::same(['play-blitz', 'play_blitz'], array_keys($limiters));
+        Assert::same('play-blitz', $limiters['play-blitz']->name);
+        Assert::same('play_blitz', $limiters['play_blitz']->name);
+    }
+
+    // Tracy's bar is one per process: one container per test method (@testCase runs each in its own process)
+    public function testPanelRegisteredWithDebugger(): void
+    {
+        $container = ContainerFactory::create(self::MemoryStorage . <<<'NEON'
+            rateLimiter:
+            	storage: @memory
+            	debugger: true
+            	limiters:
+            		a: {policy: fixed_window, limit: 5, interval: 1 minute}
+            NEON);
+        $panel = $container->getByType(Bar::class)->getPanel('rateLimiter');
+        Assert::type(RateLimiterPanel::class, $panel);
+        \assert($panel instanceof RateLimiterPanel);
+
+        $container->getByType(RateLimiter::class)->enforce('a');
+        $html = $panel->getPanel();
+        Assert::contains('client:unknown', $html); // the hit reached the panel
+        Assert::contains('InMemoryStorage', $html);
+    }
+
+    public function testNoPanelWithoutDebugger(): void
+    {
+        $bar = ContainerFactory::create("rateLimiter:\n\tdebugger: false")->getByType(Bar::class);
+        Assert::null($bar->getPanel('rateLimiter'));
     }
 
     public function testLockVariants(): void

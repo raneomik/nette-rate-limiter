@@ -1,0 +1,16 @@
+<?php declare(strict_types=1);
+
+/**
+ * @var $icon string
+ * @var $hits int tokens consumed during the request
+ * @var $blocked int refused
+ * @var $failed int let through because the storage or the lock failed
+ */
+?>
+<span title="Rate limiter<?= $hits ? ': ' . $hits . ' hit(s)' : '' ?>">
+	<?= $icon ?><?php
+	if ($hits): ?><span class="tracy-label"><?= $hits ?><?php
+		if ($blocked): ?> <span style="color:#fff;background:#c00;border-radius:3px;padding:0 3px;font-weight:bold"><?= $blocked ?> blocked</span><?php endif ?><?php
+		if ($failed): ?> <span style="color:#fff;background:#d80;border-radius:3px;padding:0 3px;font-weight:bold"><?= $failed ?> failed</span><?php endif
+	?></span><?php endif ?>
+</span>

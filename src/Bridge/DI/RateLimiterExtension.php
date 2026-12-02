@@ -12,6 +12,7 @@ use Nette\DI\InvalidConfigurationException;
 use Nette\Schema\Expect;
 use Psr\Cache\CacheItemPoolInterface;
 use Raneomik\NetteRateLimiter\Bridge\Application\AttributeEnforcer;
+use Raneomik\NetteRateLimiter\Bridge\Tracy\RateLimiterPanel;
 use Raneomik\NetteRateLimiter\KeyResolver;
 use Raneomik\NetteRateLimiter\KeyType;
 use Raneomik\NetteRateLimiter\LimiterDefinition;
@@ -24,6 +25,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\CacheStorage;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\RateLimiter\Storage\StorageInterface;
+use Tracy\Bar;
 
 /**
  * @phpstan-type LimiterConfig array{extends?: ?string, policy?: ?string, limit?: ?int, interval?: ?string, rate?: ?array<string, mixed>, key?: ?string}
@@ -32,6 +34,18 @@ use Symfony\Component\RateLimiter\Storage\StorageInterface;
 final class RateLimiterExtension extends Nette\DI\CompilerExtension
 {
     private const array Policies = ['fixed_window', 'sliding_window', 'token_bucket'];
+
+    /**
+     * What the Tracy panel shows as backends
+     */
+    private string $storageClass = ApcuStorage::class;
+
+    private ?string $lockLabel = null;
+
+    /**
+     * @var array<string, ServiceDefinition>
+     */
+    private array $limiters = [];
 
     public function __construct(
         private readonly bool $debugMode = false,
@@ -79,6 +93,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
             $store = SemaphoreStore::isSupported()
                 ? new Statement(SemaphoreStore::class)
                 : new Statement(FlockStore::class, [($builder->parameters['tempDir'] ?? sys_get_temp_dir()) . '/rate-limiter']);
+            $this->lockLabel = SemaphoreStore::isSupported() ? 'SemaphoreStore' : 'FlockStore';
             $builder->addDefinition($this->prefix('lockFactory'))
                 ->setFactory(LockFactory::class, [$store])
                 ->setAutowired(false);
@@ -98,6 +113,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
             ->setFactory(KeyResolver::class)
             ->setAutowired(false);
 
+        $this->limiters = $limiters;
         $builder->addDefinition($this->prefix('rateLimiter'))
             ->setFactory(RateLimiter::class, [
                 'limiters' => $limiters,
@@ -128,6 +144,21 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
 
         if (\is_string($config['lock']) && 'semaphore' !== $config['lock']) {
             $this->aliasService('lock', $config['lock'], LockFactory::class, $this->prefix('lockFactory'));
+            $this->lockLabel = $config['lock'];
+        }
+
+        if ($config['debugger'] && class_exists(Bar::class) && null !== $bar = $builder->getByType(Bar::class)) {
+            $panel = $builder->addDefinition($this->prefix('tracyPanel'))
+                ->setFactory(RateLimiterPanel::class, [$this->limiters, $this->storageClass, $this->lockLabel])
+                ->setAutowired(false);
+
+            $bar = $builder->getDefinition($bar);
+            \assert($bar instanceof ServiceDefinition);
+            $bar->addSetup('addPanel', [$panel, 'rateLimiter']);
+
+            $rateLimiter = $builder->getDefinition($this->prefix('rateLimiter'));
+            \assert($rateLimiter instanceof ServiceDefinition);
+            $rateLimiter->addSetup('$onConsume[]', [[$panel, 'record']]);
         }
     }
 
@@ -205,11 +236,13 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
             $this->getContainerBuilder()->addDefinition($this->prefix('storage'))
                 ->setFactory(CacheStorage::class, ['@' . $service])
                 ->setAutowired(false);
+            $this->storageClass = CacheStorage::class;
 
             return;
         }
 
         $this->aliasService('storage', $reference, StorageInterface::class, $this->prefix('storage'));
+        $this->storageClass = $type;
     }
 
     /**
