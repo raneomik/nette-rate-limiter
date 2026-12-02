@@ -111,6 +111,14 @@ Two presenters with `#[RateLimit('play')]` count separately. The methods of one 
 share its counter, and a request counts once even if its action, view and signal all carry it. The attribute is
 repeatable: `#[RateLimit('dispatch')] #[RateLimit('dispatch-all')]`.
 
+On a component's signal (`handle*` of a control), the attribute is found without creating the component: the check
+runs before the presenter's `startup()`, which component factories may depend on. The component's class is read from
+the return type of its `createComponent<Name>()` factory, level by level for nested components. So:
+
+- declare that return type (`protected function createComponentGrid(): Grid`);
+- a component added with `addComponent()` (in a constructor…) rather than through a factory has no type to read: the
+  attributes on its signals are ignored. Use `enforce()` in its `handle*` method instead.
+
 A name that is not declared throws `UnknownLimiterException`, in production too: a typo must never switch a limit off.
 
 ## Limit exceeded
