@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Raneomik\NetteRateLimiter\Bridge\DI;
 
 use Nette;
+use Nette\Application\Application;
+use Nette\DI\Definitions\ServiceDefinition;
 use Nette\DI\Definitions\Statement;
 use Nette\DI\InvalidConfigurationException;
 use Nette\Schema\Expect;
 use Psr\Cache\CacheItemPoolInterface;
+use Raneomik\NetteRateLimiter\Bridge\Application\AttributeEnforcer;
 use Raneomik\NetteRateLimiter\KeyResolver;
 use Raneomik\NetteRateLimiter\KeyType;
 use Raneomik\NetteRateLimiter\LimiterDefinition;
@@ -107,6 +110,17 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
     {
         /** @var Config $config */
         $config = $this->config;
+
+        $builder = $this->getContainerBuilder();
+        $application = $builder->getByType(Application::class);
+        if (null !== $application) {
+            $builder->addDefinition($this->prefix('attributeEnforcer'))
+                ->setFactory(AttributeEnforcer::class, ['@' . $this->prefix('rateLimiter')])
+                ->setAutowired(false);
+            $application = $builder->getDefinition($application);
+            \assert($application instanceof ServiceDefinition);
+            $application->addSetup('$onPresenter[]', ['@' . $this->prefix('attributeEnforcer')]);
+        }
 
         if ('apcu' !== $config['storage']) {
             $this->defineStorage($config['storage']);
