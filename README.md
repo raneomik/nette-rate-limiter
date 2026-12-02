@@ -116,11 +116,44 @@ A name that is not declared throws `UnknownLimiterException`, in production too:
 ## Limit exceeded
 
 `TooManyRequestsException` (a `Nette\Application\BadRequestException`, code 429) is thrown, after the `Retry-After`
-header has been set. Your error presenter renders it like any 4xx. To answer otherwise, catch it:
+header has been set. Your error presenter renders it like any 4xx.
+
+To answer otherwise on an attribute (a toast rather than the 429 page), name a presenter method with `onExceeded`:
+
+```php
+#[RateLimit('dispatch', onExceeded: 'dispatchLimited')]
+#[RateLimit('dispatch-all', onExceeded: 'dispatchLimited')]
+public function handleDispatch(): void
+{
+	// ...
+}
+
+public function dispatchLimited(TooManyRequestsException $exception): void
+{
+	$this->flashMessage(sprintf('Slow down: retry in %d s.', $exception->getRetryAfter()), 'error');
+
+	if ($this->isAjax()) {
+		$this->redrawControl('toasts');
+		$this->sendTemplate(); // only the invalidated snippets
+	}
+
+	$this->redirect('this');
+}
+```
+
+- The method runs instead of the action and the signal, at presenter startup: `beforeRender()` has not run, so the
+  snippets it sends must not depend on it.
+- It must end the request (`redirect()`, `sendTemplate()`, `sendPayload()`, `terminate()`…). If it returns, the 429 is
+  thrown anyway: a handler can never let a refused request through.
+- It is a method of the presenter, also for an attribute on a component's signal. A method that does not exist fails on
+  the first request, not when the limit is hit. Make it public or protected: PHPStan reports a private one as unused.
+- `$exception->getLimiter()` tells which limit refused the request.
+
+With `enforce()`, catch the exception where you call it:
 
 ```php
 try {
-	$this->rateLimiter->enforce('dispatch');
+	$this->rateLimiter->enforce('new-room');
 } catch (TooManyRequestsException $exception) {
 	$this->flashMessage(sprintf('Slow down: retry in %d s.', $exception->getRetryAfter()), 'warning');
 	$this->redirect('this');
@@ -171,8 +204,8 @@ tokens, blocked or failed), the declared limiters and the storage and lock in us
 1. Declare each limit in `rateLimiter.limiters`, with the numbers from the code.
 2. Replace the calls with `#[RateLimit('name')]` on the method, or `enforce('name')` where no attribute fits.
 3. A limit that was global (one counter for all clients) gets `key: global`.
-4. Remove the old limiter and its exception; catch `TooManyRequestsException` where you showed a message instead of an
-   error page.
+4. Remove the old limiter and its exception. Where you showed a message instead of an error page, use `onExceeded` on
+   the attribute, or catch `TooManyRequestsException` around `enforce()`.
 
 ## Development
 

@@ -10,6 +10,7 @@ use Nette\Application\UI\Component;
 use Nette\Application\UI\Presenter;
 use Nette\ComponentModel\Container;
 use Raneomik\NetteRateLimiter\Attribute\RateLimit;
+use Raneomik\NetteRateLimiter\Exception\TooManyRequestsException;
 use Raneomik\NetteRateLimiter\RateLimiter;
 
 /**
@@ -46,19 +47,40 @@ final readonly class AttributeEnforcer
             }
         }
 
+        /** @var array<string, ?string> $limiters name => onExceeded method */
         $limiters = [];
-        foreach ($methods as [$object, $method]) {
-            if (! method_exists($object, $method)) {
+        foreach ($methods as [$class, $method]) {
+            if (! method_exists($class, $method)) {
                 continue;
             }
 
-            foreach ((new \ReflectionMethod($object, $method))->getAttributes(RateLimit::class) as $attribute) {
-                $limiters[$attribute->newInstance()->name] = true;
+            foreach ((new \ReflectionMethod($class, $method))->getAttributes(RateLimit::class) as $attribute) {
+                $rateLimit = $attribute->newInstance();
+                if (null !== $rateLimit->onExceeded && ! method_exists($presenter, $rateLimit->onExceeded)) {
+                    throw new \LogicException(\sprintf(
+                        "#[RateLimit('%s', onExceeded: '%s')]: %s has no method %s().",
+                        $rateLimit->name,
+                        $rateLimit->onExceeded,
+                        $presenter::class,
+                        $rateLimit->onExceeded,
+                    ));
+                }
+
+                $limiters[$rateLimit->name] ??= $rateLimit->onExceeded;
             }
         }
 
-        foreach (array_keys($limiters) as $limiter) {
-            $this->rateLimiter->enforceInPresenter((string) $limiter, (string) $presenter->getName());
+        foreach ($limiters as $limiter => $onExceeded) {
+            try {
+                $this->rateLimiter->enforceInPresenter((string) $limiter, (string) $presenter->getName());
+            } catch (TooManyRequestsException $exception) {
+                if (null !== $onExceeded) {
+                    // ends the request by throwing Nette's AbortException; may be private (PHPStan then reports it unused)
+                    (new \ReflectionMethod($presenter, $onExceeded))->invoke($presenter, $exception);
+                }
+
+                throw $exception;
+            }
         }
     }
 
