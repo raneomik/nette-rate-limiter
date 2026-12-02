@@ -87,6 +87,7 @@ final class ExtensionTest extends TestCase
         yield 'window without interval' => ['broken: {policy: fixed_window, limit: 5}', '%A%broken%a%interval%A%'];
         yield 'token bucket without rate' => ['broken: {policy: token_bucket, limit: 5}', '%A%broken%a%rate%A%'];
         yield 'limit 0' => ['broken: {policy: fixed_window, limit: 0, interval: 1 minute}', '%A%broken%A%'];
+        yield 'token bucket limit 0' => ['broken: {policy: token_bucket, limit: 0, rate: {interval: 1 minute}}', '%A?%broken%A?%limit%A?%'];
         yield 'unparsable interval' => ['broken: {policy: fixed_window, limit: 5, interval: soon}', '%A%broken%a%soon%A%'];
         yield 'no policy' => ['broken: {limit: 5, interval: 1 minute}', '%A%broken%a%policy%A%'];
         yield 'no limit' => ['broken: {policy: fixed_window, interval: 1 minute}', '%A%broken%a%limit%A%'];

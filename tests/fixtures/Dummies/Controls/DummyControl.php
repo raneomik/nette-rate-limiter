@@ -9,6 +9,11 @@ use Raneomik\NetteRateLimiter\Attribute\RateLimit;
 
 final class DummyControl extends Control
 {
+    public function __construct(
+        public readonly string $startedBy,
+    ) {
+    }
+
     #[RateLimit('play')]
     public function handlePing(): void
     {

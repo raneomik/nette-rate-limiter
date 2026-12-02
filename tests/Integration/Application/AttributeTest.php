@@ -89,6 +89,29 @@ final class AttributeTest extends TestCase
         });
     }
 
+    public function testUnreachableStorageLetsThrough(): void
+    {
+        // the storage service fails when created: the application must still start, and requests pass
+        $application = ContainerFactory::create(<<<'NEON'
+            services:
+            	unreachable: Tests\Fixtures\Dummies\UnreachableStorage
+
+            rateLimiter:
+            	storage: @unreachable
+            	limiters:
+            		play: {policy: fixed_window, limit: 1, interval: 1 minute}
+            		cap: {policy: fixed_window, limit: 1, interval: 1 minute}
+            NEON)->getByType(Application::class);
+
+        Assert::noError(static function () use ($application): void {
+            for ($i = 0; 3 > $i; ++$i) {
+                $application->processRequest(new Request('GameA', 'GET', [
+                    'action' => 'move',
+                ]));
+            }
+        });
+    }
+
     public function testSignalOfUnknownComponent(): void
     {
         // left to Nette's own signal handling: the attribute hook must not fail on it first

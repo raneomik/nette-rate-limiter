@@ -66,7 +66,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
                 Expect::structure([
                     'extends' => Expect::string()->nullable(),
                     'policy' => Expect::anyOf(...self::Policies)->nullable(),
-                    'limit' => Expect::int()->nullable(),
+                    'limit' => Expect::int()->min(1)->nullable(), // Symfony's token bucket only checks it on consume()
                     'interval' => Expect::string()->nullable(),
                     'rate' => Expect::type('array')->nullable(),
                     'key' => Expect::anyOf(...array_column(KeyType::cases(), 'value'))->nullable(),
@@ -102,10 +102,10 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
         $limiters = [];
         foreach (array_keys($config['limiters']) as $name) {
             // service names are alphanumeric: "play-blitz" → limiter.play_blitz, numbered if that is taken
-            $service = $this->prefix('limiter.' . preg_replace('~\W~', '_', (string) $name));
-            $service = $builder->hasDefinition($service) ? $service . '_' . \count($limiters) : $service;
-            $limiters[$name] = $builder->addDefinition($service)
-                ->setFactory(LimiterDefinition::class, $this->limiterArguments((string) $name, $config))
+            $suffix = preg_replace('~\W~', '_', (string) $name);
+            $suffix = $builder->hasDefinition($this->prefix('limiter.' . $suffix)) ? $suffix . '_' . \count($limiters) : $suffix;
+            $limiters[$name] = $builder->addDefinition($this->prefix('limiter.' . $suffix))
+                ->setFactory(LimiterDefinition::class, $this->limiterArguments((string) $name, $config, $this->prefix('limiterFactory.' . $suffix)))
                 ->setAutowired(false);
         }
 
@@ -164,10 +164,11 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
 
     /**
      * @param Config $config
+     * @param string $factoryService defined here: the Symfony factory, built on first use
      *
      * @return list<mixed>
      */
-    private function limiterArguments(string $name, array $config): array
+    private function limiterArguments(string $name, array $config, string $factoryService): array
     {
         $limiter = $this->resolve($name, $config['limiters']);
 
@@ -190,15 +191,19 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
             throw $this->invalid($name, $throwable->getMessage(), $throwable);
         }
 
+        $this->getContainerBuilder()->addDefinition($factoryService)
+            ->setFactory(RateLimiterFactory::class, [
+                $symfonyConfig,
+                '@' . $this->prefix('storage'),
+                false === $config['lock'] ? null : '@' . $this->prefix('lockFactory'),
+            ])
+            ->setAutowired(false);
+
         return [
             $name,
             $policy,
             new Statement([KeyType::class, 'from'], [$limiter['key'] ?? KeyType::Client->value]),
-            new Statement(RateLimiterFactory::class, [
-                $symfonyConfig,
-                '@' . $this->prefix('storage'),
-                false === $config['lock'] ? null : '@' . $this->prefix('lockFactory'),
-            ]),
+            new Statement(LazyRateLimiterFactory::class, ['@container', $factoryService]),
         ];
     }
 

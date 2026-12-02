@@ -10,6 +10,8 @@ use Tests\Fixtures\Dummies\Controls\DummyControl;
 
 final class GameAPresenter extends Presenter
 {
+    private string $startedBy;
+
     #[RateLimit('play')]
     public function actionMove(): void
     {
@@ -44,8 +46,15 @@ final class GameAPresenter extends Presenter
         $this->terminate();
     }
 
+    protected function startup(): void
+    {
+        parent::startup();
+        $this->startedBy = 'startup';
+    }
+
+    // needs startup(): the attribute hook must not create it before
     protected function createComponentDummy(): DummyControl
     {
-        return new DummyControl();
+        return new DummyControl($this->startedBy);
     }
 }

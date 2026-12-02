@@ -8,6 +8,7 @@ use Nette\Application\Application;
 use Nette\Application\IPresenter;
 use Nette\Application\UI\Component;
 use Nette\Application\UI\Presenter;
+use Nette\ComponentModel\Container;
 use Raneomik\NetteRateLimiter\Attribute\RateLimit;
 use Raneomik\NetteRateLimiter\RateLimiter;
 
@@ -31,17 +32,17 @@ final readonly class AttributeEnforcer
     private function enforce(Presenter $presenter): void
     {
         $methods = [
-            [$presenter, Presenter::formatActionMethod($presenter->getAction())],
+            [$presenter::class, Presenter::formatActionMethod($presenter->getAction())],
             // the view as it is at startup: one changed by setView() in the action is not seen
-            [$presenter, Presenter::formatRenderMethod($presenter->getView())],
+            [$presenter::class, Presenter::formatRenderMethod($presenter->getView())],
         ];
 
         $signal = $presenter->getSignal();
         if (null !== $signal) {
             [$path, $name] = $signal;
-            $component = '' === $path ? $presenter : $presenter->getComponent($path, false);
-            if ($component instanceof Component) {
-                $methods[] = [$component, Component::formatSignalMethod($name)];
+            $receiver = '' === $path ? $presenter::class : $this->componentClass($presenter, $path);
+            if (null !== $receiver) {
+                $methods[] = [$receiver, Component::formatSignalMethod($name)];
             }
         }
 
@@ -59,5 +60,38 @@ final readonly class AttributeEnforcer
         foreach (array_keys($limiters) as $limiter) {
             $this->rateLimiter->enforceInPresenter((string) $limiter, (string) $presenter->getName());
         }
+    }
+
+    /**
+     * The class of the component receiving the signal, without creating it: this runs before the presenter's
+     * startup(), which component factories may depend on. An existing component is taken as is; otherwise the
+     * return type of its createComponent<Name>() factory, level by level.
+     *
+     * @return class-string|null null = unknown (no factory or no class return type): the signal is not limited
+     */
+    private function componentClass(Presenter $presenter, string $path): ?string
+    {
+        $component = $presenter;
+        $class = $presenter::class;
+
+        foreach (explode(Component::NameSeparator, $path) as $name) {
+            $component = $component instanceof Container ? ($component->getComponents()[$name] ?? null) : null;
+            if (null !== $component) {
+                $class = $component::class;
+
+                continue;
+            }
+
+            $factory = 'createComponent' . ucfirst($name);
+            $type = method_exists($class, $factory) ? (new \ReflectionMethod($class, $factory))->getReturnType() : null;
+            if (! $type instanceof \ReflectionNamedType || $type->isBuiltin()) {
+                return null;
+            }
+
+            /** @var class-string $class */
+            $class = $type->getName();
+        }
+
+        return $class;
     }
 }

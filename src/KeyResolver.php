@@ -9,6 +9,8 @@ use Nette\Security\User;
 
 final readonly class KeyResolver
 {
+    private const string Ipv4MappedPrefix = "\0\0\0\0\0\0\0\0\0\0\xff\xff";
+
     public function __construct(
         private IRequest $request,
         private ?User $user = null,
@@ -35,8 +37,13 @@ final readonly class KeyResolver
 
         $packed = str_contains($ip, ':') ? @inet_pton($ip) : false;
 
-        return 'client:' . (false !== $packed && 16 === \strlen($packed)
-            ? bin2hex(substr($packed, 0, 8)) . '::/64'
-            : $ip);
+        if (false === $packed || 16 !== \strlen($packed)) {
+            return 'client:' . $ip;
+        }
+
+        // IPv4-mapped (::ffff:a.b.c.d, from dual-stack sockets): the IPv4 client, not one /64 for all of them
+        return str_starts_with($packed, self::Ipv4MappedPrefix)
+            ? 'client:' . inet_ntop(substr($packed, 12))
+            : 'client:' . bin2hex(substr($packed, 0, 8)) . '::/64';
     }
 }

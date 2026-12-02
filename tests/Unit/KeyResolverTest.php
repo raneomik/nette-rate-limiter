@@ -32,6 +32,7 @@ final class KeyResolverTest extends TestCase
         yield 'ipv4 client' => [KeyType::Client, '203.0.113.7', null, 'client:203.0.113.7'];
         yield 'ipv6 client, first address of a /64' => [KeyType::Client, '2001:db8:1:2:aaaa::1', null, 'client:20010db800010002::/64'];
         yield 'ipv6 client, other address of the same /64' => [KeyType::Client, '2001:db8:1:2:ffff::9', null, 'client:20010db800010002::/64'];
+        yield 'ipv4-mapped ipv6 client (dual-stack socket) is its ipv4' => [KeyType::Client, '::ffff:203.0.113.7', null, 'client:203.0.113.7'];
         yield 'no remote address' => [KeyType::Client, null, null, 'client:unknown'];
         yield 'global' => [KeyType::Global, '203.0.113.7', $loggedIn, 'global'];
         yield 'logged-in user' => [KeyType::User, '203.0.113.7', $loggedIn, 'user:42'];
