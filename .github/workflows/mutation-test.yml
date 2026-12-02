@@ -26,7 +26,10 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: 8.5
-          coverage: xdebug
+          coverage: pcov
+          # APCu active, as in production: its branches are covered, the inactive ones run through @phpIni
+          extensions: apcu, sysvsem, pcntl
+          ini-values: apc.enable_cli=1
           tools: ${{ env.tools }}
 
       - name: Install dependencies

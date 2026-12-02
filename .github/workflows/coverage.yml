@@ -17,12 +17,18 @@ jobs:
     coverage:
         runs-on: ubuntu-latest
 
+        # PHP versions are CI's job; here, the two environments the default backends branch on.
+        # Codecov merges the uploads of one commit: together they cover both branches.
         strategy:
+            fail-fast: false
             matrix:
-                operating-system: [ ubuntu-latest ]
-                php-version: [ 8.3, 8.4, 8.5 ]
+                include:
+                    -   backends: apcu-semaphore
+                        extensions: apcu, sysvsem, pcntl
+                    -   backends: files-flock
+                        extensions: :apcu, :sysvsem
 
-        name: Test Coverage - PHP ${{ matrix.php-version }}
+        name: Test Coverage - ${{ matrix.backends }}
 
         steps:
             -   name: Checkout
@@ -31,8 +37,10 @@ jobs:
             -   name: Install PHP
                 uses: shivammathur/setup-php@v2
                 with:
-                    php-version: ${{ matrix.php-version }}
-                    coverage: xdebug
+                    php-version: 8.5
+                    coverage: pcov
+                    extensions: ${{ matrix.extensions }}
+                    ini-values: apc.enable_cli=1
                     tools: ${{ env.tools }}
 
             -   name: Setup problem matchers for PHP
@@ -49,22 +57,22 @@ jobs:
             -   name: Test Report
                 uses: dorny/test-reporter@v3
                 with:
-                    name: TESTER Tests
+                    name: TESTER Tests (${{ matrix.backends }})
                     path: tests/reports/junit.xml
                     reporter: tester-junit
 
             -   name: Upload tests results report to Codecov
                 uses: codecov/codecov-action@v7
-                if: ${{ 8.5 == matrix.php-version }}
                 with:
                     files: tests/reports/junit.xml
+                    flags: ${{ matrix.backends }}
                     fail_ci_if_error: true
                     report_type: test_results
 
             -   name: Upload tests coverage report to Codecov
                 uses: codecov/codecov-action@v7
-                if: ${{ 8.5 == matrix.php-version }}
                 with:
                     files: tests/reports/coverage.xml
+                    flags: ${{ matrix.backends }}
                     fail_ci_if_error: true
                     report_type: coverage
