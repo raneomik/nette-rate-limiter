@@ -1,0 +1,13 @@
+parameters:
+    level: 8
+
+    paths:
+        - src
+        - tests
+
+    type_coverage:
+        return: 50
+        param: 35.5
+        property: 70
+
+        constant: 85
