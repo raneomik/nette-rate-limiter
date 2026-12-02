@@ -9,7 +9,7 @@ use Tracy\Helpers;
  * @var $hits list<Hit>
  * @var $limiters array<string, LimiterDefinition>
  * @var $storage string storage class
- * @var $lock string lock store or service, "none"
+ * @var $lock string lock store class, @service or "none"
  * @var $apcuInactive bool
  */
 
@@ -59,6 +59,6 @@ $short = static fn (string $class): string => substr(strrchr('\\' . $class, '\\'
 	<h2>Backends</h2>
 	<table>
 		<tr><th>Storage</th><td><?= $e($short($storage)) ?></td></tr>
-		<tr><th>Lock</th><td><?= $e($lock) ?></td></tr>
+		<tr><th>Lock</th><td><?= $e($short($lock)) ?></td></tr>
 	</table>
 </div>

@@ -25,7 +25,7 @@ final class ContainerFactory
 
     public static function create(string $neon, bool $debugMode = false): Container
     {
-        $dir = __DIR__ . '/../output/' . uniqid('container-', true);
+        $dir = __DIR__ . '/../../var/containers/' . uniqid('', true); // outside the analysed paths
         @mkdir($dir, recursive: true);
         file_put_contents($dir . '/config.neon', self::BaseConfig . "\n" . $neon);
 

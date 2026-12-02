@@ -30,10 +30,13 @@ use Tracy\Bar;
 /**
  * @phpstan-type LimiterConfig array{extends?: ?string, policy?: ?string, limit?: ?int, interval?: ?string, rate?: ?array<string, mixed>, key?: ?string}
  * @phpstan-type Config array{storage: string, lock: false|string, debugger: bool, limiters: array<string, LimiterConfig>}
+ * @phpstan-type SymfonyConfig array{id: string, policy: string, limit: int, interval?: string, rate?: array<string, mixed>}
  */
 final class RateLimiterExtension extends Nette\DI\CompilerExtension
 {
     private const array Policies = ['fixed_window', 'sliding_window', 'token_bucket'];
+
+    private const array SymfonyOptions = ['policy', 'limit', 'interval', 'rate'];
 
     /**
      * What the Tracy panel shows as backends
@@ -43,7 +46,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
     private ?string $lockLabel = null;
 
     /**
-     * @var array<string, ServiceDefinition>
+     * @var array<string, Statement>
      */
     private array $limiters = [];
 
@@ -90,121 +93,110 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
         }
 
         if ('semaphore' === $config['lock']) {
-            $store = SemaphoreStore::isSupported()
-                ? new Statement(SemaphoreStore::class)
-                : new Statement(FlockStore::class, [($builder->parameters['tempDir'] ?? sys_get_temp_dir()) . '/rate-limiter']);
-            $this->lockLabel = SemaphoreStore::isSupported() ? 'SemaphoreStore' : 'FlockStore';
+            [$this->lockLabel, $arguments] = SemaphoreStore::isSupported()
+                ? [SemaphoreStore::class, []]
+                : [FlockStore::class, [$builder->parameters['tempDir'] . '/rate-limiter']]; // %tempDir% is not expanded here
             $builder->addDefinition($this->prefix('lockFactory'))
-                ->setFactory(LockFactory::class, [$store])
+                ->setFactory(LockFactory::class, [new Statement($this->lockLabel, $arguments)])
                 ->setAutowired(false);
         }
 
-        $limiters = [];
         foreach (array_keys($config['limiters']) as $name) {
-            // service names are alphanumeric: "play-blitz" → limiter.play_blitz, numbered if that is taken
-            $suffix = preg_replace('~\W~', '_', (string) $name);
-            $suffix = $builder->hasDefinition($this->prefix('limiter.' . $suffix)) ? $suffix . '_' . \count($limiters) : $suffix;
-            $limiters[$name] = $builder->addDefinition($this->prefix('limiter.' . $suffix))
-                ->setFactory(LimiterDefinition::class, $this->limiterArguments((string) $name, $config, $this->prefix('limiterFactory.' . $suffix)))
+            $name = (string) $name;
+            $limiter = $this->resolve($name, $config['limiters']);
+            // built on the first hit by LazyRateLimiterFactory: inside the fail-open path, not on every request
+            $factory = $builder->addDefinition($this->prefix('limiterFactory.' . \count($this->limiters)))
+                ->setFactory(RateLimiterFactory::class, [
+                    $symfonyConfig = $this->symfonyConfig($name, $limiter),
+                    '@' . $this->prefix('storage'),
+                    false === $config['lock'] ? null : '@' . $this->prefix('lockFactory'),
+                ])
                 ->setAutowired(false);
+
+            $this->limiters[$name] = new Statement(LimiterDefinition::class, [
+                $name,
+                $symfonyConfig['policy'],
+                new Statement([KeyType::class, 'from'], [$limiter['key'] ?? KeyType::Client->value]),
+                new Statement(LazyRateLimiterFactory::class, ['@container', $factory->getName()]),
+            ]);
         }
 
-        $builder->addDefinition($this->prefix('keyResolver'))
-            ->setFactory(KeyResolver::class)
-            ->setAutowired(false);
-
-        $this->limiters = $limiters;
         $builder->addDefinition($this->prefix('rateLimiter'))
             ->setFactory(RateLimiter::class, [
-                'limiters' => $limiters,
-                'keyResolver' => '@' . $this->prefix('keyResolver'),
+                'limiters' => $this->limiters,
+                'keyResolver' => new Statement(KeyResolver::class),
             ]);
     }
 
     #[\Override]
     public function beforeCompile(): void
     {
+        $builder = $this->getContainerBuilder();
         /** @var Config $config */
         $config = $this->config;
 
-        $builder = $this->getContainerBuilder();
         $application = $builder->getByType(Application::class);
         if (null !== $application) {
-            $builder->addDefinition($this->prefix('attributeEnforcer'))
-                ->setFactory(AttributeEnforcer::class, ['@' . $this->prefix('rateLimiter')])
-                ->setAutowired(false);
-            $application = $builder->getDefinition($application);
-            \assert($application instanceof ServiceDefinition);
-            $application->addSetup('$onPresenter[]', ['@' . $this->prefix('attributeEnforcer')]);
+            $this->serviceDefinition($application)
+                ->addSetup('$onPresenter[]', [new Statement(AttributeEnforcer::class)]);
         }
 
         if ('apcu' !== $config['storage']) {
-            $this->defineStorage($config['storage']);
+            [$service, $this->storageClass] = $this->serviceOfType('storage', $config['storage'], StorageInterface::class, CacheItemPoolInterface::class);
+            if (is_a($this->storageClass, StorageInterface::class, true)) {
+                $builder->addAlias($this->prefix('storage'), $service);
+            } else {
+                $builder->addDefinition($this->prefix('storage'))
+                    ->setFactory(CacheStorage::class, ['@' . $service])
+                    ->setAutowired(false);
+                $this->storageClass = CacheStorage::class;
+            }
         }
 
         if (\is_string($config['lock']) && 'semaphore' !== $config['lock']) {
-            $this->aliasService('lock', $config['lock'], LockFactory::class, $this->prefix('lockFactory'));
+            [$service] = $this->serviceOfType('lock', $config['lock'], LockFactory::class);
+            $builder->addAlias($this->prefix('lockFactory'), $service);
             $this->lockLabel = $config['lock'];
         }
 
         if ($config['debugger'] && class_exists(Bar::class) && null !== $bar = $builder->getByType(Bar::class)) {
             $panel = $builder->addDefinition($this->prefix('tracyPanel'))
-                ->setFactory(RateLimiterPanel::class, [$this->limiters, $this->storageClass, $this->lockLabel])
-                ->setAutowired(false);
-
-            $bar = $builder->getDefinition($bar);
-            \assert($bar instanceof ServiceDefinition);
-            $bar->addSetup('addPanel', [$panel, 'rateLimiter']);
-
-            $rateLimiter = $builder->getDefinition($this->prefix('rateLimiter'));
-            \assert($rateLimiter instanceof ServiceDefinition);
-            $rateLimiter->addSetup('$onConsume[]', [[$panel, 'record']]);
+                ->setFactory(RateLimiterPanel::class, [$this->limiters, $this->storageClass, $this->lockLabel]);
+            $this->serviceDefinition($bar)
+                ->addSetup('addPanel', [$panel, 'rateLimiter']);
+            $this->serviceDefinition($this->prefix('rateLimiter'))
+                ->addSetup('$onConsume[]', [[$panel, 'record']]);
         }
     }
 
     /**
-     * @param Config $config
-     * @param string $factoryService defined here: the Symfony factory, built on first use
+     * The limiter as RateLimiterFactory takes it, checked by Symfony itself at compile time
      *
-     * @return list<mixed>
+     * @param LimiterConfig $limiter
+     *
+     * @return SymfonyConfig
      */
-    private function limiterArguments(string $name, array $config, string $factoryService): array
+    private function symfonyConfig(string $name, array $limiter): array
     {
-        $limiter = $this->resolve($name, $config['limiters']);
-
-        $policy = $limiter['policy'] ?? throw $this->invalid($name, 'policy is missing');
-        $symfonyConfig = [
-            'id' => $name,
-            'policy' => $policy,
-            'limit' => $limiter['limit'] ?? throw $this->invalid($name, 'limit is missing'),
-        ];
-
-        if ('token_bucket' === $policy) {
-            $symfonyConfig['rate'] = $limiter['rate'] ?? throw $this->invalid($name, 'rate is missing, a token_bucket needs rate: {interval: ..., amount: ...}');
-        } else {
-            $symfonyConfig['interval'] = $limiter['interval'] ?? throw $this->invalid($name, \sprintf('interval is missing, a %s needs one', $policy));
+        // policy: Symfony requires it; limit and interval/rate: Symfony would only fail with a warning
+        foreach (['limit', 'token_bucket' === ($limiter['policy'] ?? null) ? 'rate' : 'interval'] as $option) {
+            if (! isset($limiter[$option])) {
+                throw $this->invalid($name, $option . ' is missing');
+            }
         }
 
-        try { // Symfony's own checks (interval syntax, limit >= 1, rate options), at compile time
-            (new RateLimiterFactory($symfonyConfig, new InMemoryStorage()))->create('validation');
+        /** @var SymfonyConfig $config */
+        $config = [
+            'id' => $name,
+        ] + array_intersect_key($limiter, array_flip(self::SymfonyOptions));
+
+        try { // policy, interval syntax, rate options
+            (new RateLimiterFactory($config, new InMemoryStorage()))->create('validation');
         } catch (\Throwable $throwable) {
             throw $this->invalid($name, $throwable->getMessage(), $throwable);
         }
 
-        $this->getContainerBuilder()->addDefinition($factoryService)
-            ->setFactory(RateLimiterFactory::class, [
-                $symfonyConfig,
-                '@' . $this->prefix('storage'),
-                false === $config['lock'] ? null : '@' . $this->prefix('lockFactory'),
-            ])
-            ->setAutowired(false);
-
-        return [
-            $name,
-            $policy,
-            new Statement([KeyType::class, 'from'], [$limiter['key'] ?? KeyType::Client->value]),
-            new Statement(LazyRateLimiterFactory::class, ['@container', $factoryService]),
-        ];
+        return $config;
     }
 
     /**
@@ -232,58 +224,36 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
         return null === $parent ? $own : [...$this->resolve($parent, $limiters, [...$chain, $name]), ...$own];
     }
 
-    private function defineStorage(string $reference): void
-    {
-        $service = $this->service('storage', $reference);
-        $type = (string) $this->getContainerBuilder()->getDefinition($service)->getType();
-
-        if (interface_exists(CacheItemPoolInterface::class) && is_a($type, CacheItemPoolInterface::class, true)) {
-            $this->getContainerBuilder()->addDefinition($this->prefix('storage'))
-                ->setFactory(CacheStorage::class, ['@' . $service])
-                ->setAutowired(false);
-            $this->storageClass = CacheStorage::class;
-
-            return;
-        }
-
-        $this->aliasService('storage', $reference, StorageInterface::class, $this->prefix('storage'));
-        $this->storageClass = $type;
-    }
-
     /**
-     * @param class-string $type
+     * @return array{string, string} the service name and its type
      */
-    private function aliasService(string $option, string $reference, string $type, string $alias): void
-    {
-        $service = $this->service($option, $reference);
-        $actual = (string) $this->getContainerBuilder()->getDefinition($service)->getType();
-
-        if (! is_a($actual, $type, true)) {
-            throw new InvalidConfigurationException(\sprintf(
-                'rateLimiter.%s: service "%s" is a %s, not a %s%s.',
-                $option,
-                $service,
-                '' === $actual ? 'service of unknown type' : $actual,
-                $type,
-                'storage' === $option ? ' nor a PSR-6 ' . CacheItemPoolInterface::class : '',
-            ));
-        }
-
-        $this->getContainerBuilder()->addAlias($alias, $service);
-    }
-
-    private function service(string $option, string $reference): string
+    private function serviceOfType(string $option, string $reference, string ...$types): array
     {
         $service = ltrim($reference, '@');
         if (! str_starts_with($reference, '@') || ! $this->getContainerBuilder()->hasDefinition($service)) {
             throw new InvalidConfigurationException(\sprintf('rateLimiter.%s: "%s" is not a "@service" reference to an existing service.', $option, $reference));
         }
 
-        return $service;
+        $type = (string) $this->getContainerBuilder()->getDefinition($service)->getType();
+        foreach ($types as $expected) {
+            if (is_a($type, $expected, true)) {
+                return [$service, $type];
+            }
+        }
+
+        throw new InvalidConfigurationException(\sprintf('rateLimiter.%s: service "%s" is a %s, not a %s.', $option, $service, $type ?: 'service of unknown type', implode(' nor a ', $types)));
+    }
+
+    private function serviceDefinition(string $name): ServiceDefinition
+    {
+        $definition = $this->getContainerBuilder()->getDefinition($name);
+        \assert($definition instanceof ServiceDefinition);
+
+        return $definition;
     }
 
     private function invalid(string $limiter, string $reason, ?\Throwable $previous = null): InvalidConfigurationException
     {
-        return new InvalidConfigurationException(\sprintf('rateLimiter.limiters.%s: %s', $limiter, $reason), 0, $previous);
+        return new InvalidConfigurationException(\sprintf('rateLimiter.limiters.%s: %s', $limiter, $reason), previous: $previous);
     }
 }

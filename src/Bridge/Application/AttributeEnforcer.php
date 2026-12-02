@@ -8,7 +8,6 @@ use Nette\Application\Application;
 use Nette\Application\IPresenter;
 use Nette\Application\UI\Component;
 use Nette\Application\UI\Presenter;
-use Nette\ComponentModel\Container;
 use Raneomik\NetteRateLimiter\Attribute\RateLimit;
 use Raneomik\NetteRateLimiter\Exception\TooManyRequestsException;
 use Raneomik\NetteRateLimiter\RateLimiter;
@@ -86,25 +85,17 @@ final readonly class AttributeEnforcer
 
     /**
      * The class of the component receiving the signal, without creating it: this runs before the presenter's
-     * startup(), which component factories may depend on. An existing component is taken as is; otherwise the
-     * return type of its createComponent<Name>() factory, level by level.
+     * startup(), which component factories may depend on. Read from the return type of the createComponent<Name>()
+     * factories, level by level.
      *
      * @return class-string|null null = unknown (no factory or no class return type): the signal is not limited
      */
     private function componentClass(Presenter $presenter, string $path): ?string
     {
-        $component = $presenter;
         $class = $presenter::class;
 
         foreach (explode(Component::NameSeparator, $path) as $name) {
-            $component = $component instanceof Container ? ($component->getComponents()[$name] ?? null) : null;
-            if (null !== $component) {
-                $class = $component::class;
-
-                continue;
-            }
-
-            $factory = 'createComponent' . ucfirst($name);
+            $factory = 'createComponent' . $name; // method names are case-insensitive
             $type = method_exists($class, $factory) ? (new \ReflectionMethod($class, $factory))->getReturnType() : null;
             if (! $type instanceof \ReflectionNamedType || $type->isBuiltin()) {
                 return null;

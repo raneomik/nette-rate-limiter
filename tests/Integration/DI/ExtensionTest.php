@@ -13,6 +13,7 @@ use Raneomik\NetteRateLimiter\KeyType;
 use Raneomik\NetteRateLimiter\RateLimiter;
 use Raneomik\NetteRateLimiter\Storage\ApcuStorage;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\RateLimiter\Storage\CacheStorage;
 use Symfony\Component\RateLimiter\Storage\StorageInterface;
 use Tester\Assert;
@@ -123,7 +124,7 @@ final class ExtensionTest extends TestCase
         Assert::exception(
             static fn (): \Nette\DI\Container => ContainerFactory::create("services:\n\tsomethingElse: stdClass\nrateLimiter:\n\tstorage: @somethingElse"),
             InvalidConfigurationException::class,
-            'rateLimiter.storage: service "somethingElse" is a stdClass, not a %a%StorageInterface nor a PSR-6 %a%CacheItemPoolInterface.',
+            'rateLimiter.storage: service "somethingElse" is a stdClass, not a %a%StorageInterface nor a %a%CacheItemPoolInterface.',
         );
     }
 
@@ -162,6 +163,7 @@ final class ExtensionTest extends TestCase
 
         Assert::same($container->getService('memory'), $container->getByType(StorageInterface::class));
         Assert::same($container->getService('myLock'), $container->getByType(LockFactory::class));
+        Assert::null($container->getByType(RateLimiterFactoryInterface::class, false));
     }
 
     public function testSimilarNamesGetTheirOwnLimiter(): void

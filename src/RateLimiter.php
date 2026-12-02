@@ -88,13 +88,9 @@ final class RateLimiter
 
     private function log(\Throwable $throwable): void
     {
-        if (! class_exists(Debugger::class)) {
-            return;
-        }
-
         try {
             Debugger::log($throwable, ILogger::EXCEPTION);
-        } catch (\Throwable) { // no log directory: logging must not undo the fail-open
+        } catch (\Throwable) { // no Tracy, or no log directory: logging must not undo the fail-open
         }
     }
 
