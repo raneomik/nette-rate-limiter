@@ -1,78 +1,33 @@
 name: Test Coverage
 
 on:
-    push:
+  push:
 
 permissions:
-    contents: read
-    actions: read
-    checks: write
-
-env:
-    tools: composer:v2
-    cache-version: 1
-    CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+  contents: read
+  checks: write
 
 jobs:
-    coverage:
-        runs-on: ubuntu-latest
+  # PHP versions are CI's job; here, the two environments the default backends branch on.
+  # Codecov merges the uploads of one commit: together they cover both branches.
+  coverage-apcu-semaphore:
+    uses: raneomik/ci/.github/workflows/php-coverage.yml@v1
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+    with:
+      test-report-format: tester-junit
+      php-versions: '["8.5"]'
+      extensions: apcu, sysvsem, pcntl
+      ini-values: apc.enable_cli=1
+      flags: apcu-semaphore
 
-        # PHP versions are CI's job; here, the two environments the default backends branch on.
-        # Codecov merges the uploads of one commit: together they cover both branches.
-        strategy:
-            fail-fast: false
-            matrix:
-                include:
-                    -   backends: apcu-semaphore
-                        extensions: apcu, sysvsem, pcntl
-                    -   backends: files-flock
-                        extensions: :apcu, :sysvsem
-
-        name: Test Coverage - ${{ matrix.backends }}
-
-        steps:
-            -   name: Checkout
-                uses: actions/checkout@v7
-
-            -   name: Install PHP
-                uses: shivammathur/setup-php@v2
-                with:
-                    php-version: 8.5
-                    coverage: pcov
-                    extensions: ${{ matrix.extensions }}
-                    ini-values: apc.enable_cli=1
-                    tools: ${{ env.tools }}
-
-            -   name: Setup problem matchers for PHP
-                run: 'echo ::add-matcher::${{ runner.tool_cache }}/php.json'
-
-            -   name: Install dependencies
-                uses: ramsey/composer-install@4.0.0
-                with:
-                    composer-options: --prefer-dist --optimize-autoloader
-
-            -   name: Run Tests with coverage
-                run: composer test-coverage
-
-            -   name: Test Report
-                uses: dorny/test-reporter@v3
-                with:
-                    name: TESTER Tests (${{ matrix.backends }})
-                    path: tests/reports/junit.xml
-                    reporter: tester-junit
-
-            -   name: Upload tests results report to Codecov
-                uses: codecov/codecov-action@v7
-                with:
-                    files: tests/reports/junit.xml
-                    flags: ${{ matrix.backends }}
-                    fail_ci_if_error: true
-                    report_type: test_results
-
-            -   name: Upload tests coverage report to Codecov
-                uses: codecov/codecov-action@v7
-                with:
-                    files: tests/reports/coverage.xml
-                    flags: ${{ matrix.backends }}
-                    fail_ci_if_error: true
-                    report_type: coverage
+  coverage-files-flock:
+    uses: raneomik/ci/.github/workflows/php-coverage.yml@v1
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+    with:
+      test-report-format: tester-junit
+      php-versions: '["8.5"]'
+      extensions: ':apcu, :sysvsem'
+      ini-values: apc.enable_cli=1
+      flags: files-flock

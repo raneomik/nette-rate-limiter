@@ -3,65 +3,9 @@ name: Continuous Integration
 on:
   push:
 
-permissions:
-  contents: read
-  actions: read
-  checks: write
-
-env:
-  tools: composer:v2
-  cache-version: 1
-
 jobs:
   ci:
-    name: CI
-
-    runs-on: ${{ matrix.os }}
-
-    strategy:
-      matrix:
-        os:
-          - ubuntu-latest
-        php-version: [ 8.3, 8.4, 8.5 ]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Install PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: ${{ matrix.php-version }}
-          coverage: none
-          extensions: apcu, sysvsem, pcntl
-          ini-values: apc.enable_cli=1
-          tools: ${{ env.tools }}
-
-      - name: Setup problem matchers for PHP
-        run: 'echo ::add-matcher::${{ runner.tool_cache }}/php.json'
-
-      - name: Install dependencies
-        uses: ramsey/composer-install@4.0.0
-        with:
-          composer-options: --prefer-dist
-
-      - name: Validate Composer dependencies
-        run: composer validate --strict  --no-check-publish
-
-      - name: Composer dependencies audit
-        run: composer audit
-
-      - name: Check PSR-4 autoloading
-        run: composer dumpautoload --strict-psr -a -o --dev
-
-      - name: Rector
-        run: composer rector -- --no-progress-bar
-
-      - name: PHPStan
-        run: composer phpstan -- --error-format=github --no-progress
-
-      - name: Easy Coding Standards
-        run: composer ecs -- --no-progress-bar
-
-      - name: Tests
-        run: composer test
+    uses: raneomik/ci/.github/workflows/php-ci.yml@v1
+    with:
+      extensions: apcu, sysvsem, pcntl
+      ini-values: apc.enable_cli=1
