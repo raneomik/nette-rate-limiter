@@ -6,9 +6,12 @@ namespace Raneomik\NetteRateLimiter\Bridge\DI;
 
 use Nette;
 use Nette\Application\Application;
+use Nette\DI\Attributes\Hook;
+use Nette\DI\ContainerBuilder;
 use Nette\DI\Definitions\ServiceDefinition;
 use Nette\DI\Definitions\Statement;
 use Nette\DI\InvalidConfigurationException;
+use Nette\DI\Phase;
 use Nette\Schema\Expect;
 use Psr\Cache\CacheItemPoolInterface;
 use Raneomik\NetteRateLimiter\Bridge\Application\AttributeEnforcer;
@@ -80,10 +83,9 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
         ])->castTo('array');
     }
 
-    #[\Override]
-    public function loadConfiguration(): void
+    #[Hook(Phase::Register)]
+    public function register(ContainerBuilder $builder): void
     {
-        $builder = $this->getContainerBuilder();
         /** @var Config $config */
         $config = $this->config;
 
@@ -130,10 +132,12 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
             ]);
     }
 
-    #[\Override]
-    public function beforeCompile(): void
+    /**
+     * Modify, not Discover: the services section is loaded and types are resolved by then
+     */
+    #[Hook(Phase::Modify)]
+    public function modify(ContainerBuilder $builder): void
     {
-        $builder = $this->getContainerBuilder();
         /** @var Config $config */
         $config = $this->config;
 
