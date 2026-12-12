@@ -11,7 +11,7 @@ jobs:
   # PHP versions are CI's job; here, the two environments the default backends branch on.
   # Codecov merges the uploads of one commit: together they cover both branches.
   coverage-apcu-semaphore:
-    uses: raneomik/ci/.github/workflows/php-coverage.yml@v1
+    uses: raneomik/php-ci/.github/workflows/php-coverage.yml@v1
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
@@ -22,7 +22,7 @@ jobs:
       flags: apcu-semaphore
 
   coverage-files-flock:
-    uses: raneomik/ci/.github/workflows/php-coverage.yml@v1
+    uses: raneomik/php-ci/.github/workflows/php-coverage.yml@v1
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:

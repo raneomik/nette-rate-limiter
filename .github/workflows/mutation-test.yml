@@ -5,7 +5,7 @@ on:
 
 jobs:
   mutation-testing:
-    uses: raneomik/ci/.github/workflows/php-mutation.yml@v1
+    uses: raneomik/php-ci/.github/workflows/php-mutation.yml@v1
     secrets:
       STRYKER_DASHBOARD_API_KEY: ${{ secrets.STRYKER_DASHBOARD_API_KEY }}
     # APCu active, as in production: its branches are covered, the inactive ones run through @phpIni
