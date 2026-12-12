@@ -11,4 +11,5 @@
 /grumphp.yml export-ignore
 /infection.json5 export-ignore
 /phpstan.neon export-ignore
+/dresscode.neon export-ignore
 /rector.php export-ignore
