@@ -1,6 +1,8 @@
 {
   "$schema": "vendor/infection/infection/resources/schema.json",
   "testFramework": "tester",
+  // APCu is off in the CLI by default: without it, the APCu storage is never run
+  "testFrameworkOptions": "-d apc.enable_cli=1",
     "source": {
         "directories": [
             "src"

@@ -30,7 +30,7 @@ use Tracy\Bar;
 
 /**
  * @phpstan-type LimiterConfig array{extends?: ?string, policy?: ?string, limit?: ?int, interval?: ?string, rate?: ?array<string, mixed>, key?: ?string}
- * @phpstan-type Config array{storage: string, lock: false|string, debugger: bool, limiters: array<string, LimiterConfig>}
+ * @phpstan-type Config array{storage: string, lock: false|string, debugger: ?bool, limiters: array<string, LimiterConfig>}
  * @phpstan-type SymfonyConfig array{id: string, policy: string, limit: int, interval?: string, rate?: array<string, mixed>}
  */
 final class RateLimiterExtension extends Nette\DI\CompilerExtension
@@ -51,11 +51,6 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
      */
     private array $limiters = [];
 
-    public function __construct(
-        private readonly bool $debugMode = false,
-    ) {
-    }
-
     #[\Override]
     public function getConfigSchema(): Nette\Schema\Schema
     {
@@ -64,7 +59,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
             'storage' => Expect::string('apcu'),
             // 'semaphore' (files in %tempDir% without ext-sysvsem), false, or '@service': a Symfony LockFactory
             'lock' => Expect::anyOf(false, Expect::string())->default('semaphore'),
-            'debugger' => Expect::bool($this->debugMode),
+            'debugger' => Expect::bool()->nullable(), // Tracy panel; null = %debugMode%
             // null = not set here, inherited through extends
             'limiters' => Expect::arrayOf(
                 Expect::structure([
@@ -161,7 +156,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
             $this->lockLabel = $config['lock'];
         }
 
-        if ($config['debugger'] && class_exists(Bar::class) && null !== $bar = $builder->getByType(Bar::class)) {
+        if (($config['debugger'] ?? ! empty($builder->parameters['debugMode'])) && null !== $bar = $builder->getByType(Bar::class)) {
             $panel = $builder->addDefinition($this->prefix('tracyPanel'))
                 ->setFactory(RateLimiterPanel::class, [$this->limiters, $this->storageClass, $this->lockLabel]);
             $this->serviceDefinition($bar)

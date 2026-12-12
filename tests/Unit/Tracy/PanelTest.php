@@ -86,7 +86,7 @@ final class PanelTest extends TestCase
 
     public function testApcuStorageWhenActive(): void
     {
-        if (! ApcuStorage::isActive()) {
+        if (! \function_exists('apcu_enabled') || ! apcu_enabled()) { // not isActive(): a mutant of it would skip the test instead of failing it
             Environment::skip('APCu is not active in this PHP (apc.enable_cli=1 needed).');
         }
 

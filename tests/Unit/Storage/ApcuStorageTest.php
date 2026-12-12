@@ -20,7 +20,7 @@ final class ApcuStorageTest extends TestCase
 {
     protected function setUp(): void
     {
-        if (! ApcuStorage::isActive()) {
+        if (! \function_exists('apcu_enabled') || ! apcu_enabled()) { // not isActive(): a mutant of it would skip the test instead of failing it
             Environment::skip('APCu is not active in this PHP (apc.enable_cli=1 needed).');
         }
 
@@ -32,11 +32,15 @@ final class ApcuStorageTest extends TestCase
         $storage = $this->storage();
         $window = new Window('a', 10, 3);
 
+        $other = new Window('b', 10, 3);
+
         $storage->save($window);
-        Assert::equal($window, $storage->fetch('a'));
+        $storage->save($other);
+        Assert::equal($window, $storage->fetch('a'), 'one key per counter');
 
         $storage->delete('a');
         Assert::null($storage->fetch('a'));
+        Assert::equal($other, $storage->fetch('b'));
     }
 
     public function testUnknownIdIsNull(): void

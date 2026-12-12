@@ -208,6 +208,11 @@ final class ExtensionTest extends TestCase
         Assert::contains('InMemoryStorage', $html);
     }
 
+    public function testPanelFollowsTheDebugModeByDefault(): void
+    {
+        Assert::type(RateLimiterPanel::class, ContainerFactory::create('', debugMode: true)->getByType(Bar::class)->getPanel('rateLimiter'));
+    }
+
     public function testNoPanelWithoutDebugger(): void
     {
         $bar = ContainerFactory::create("rateLimiter:\n\tdebugger: false")->getByType(Bar::class);

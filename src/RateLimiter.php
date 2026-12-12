@@ -35,7 +35,34 @@ final class RateLimiter
      */
     public function enforce(string $name): void
     {
-        $this->consume($name, null);
+        $this->refuse($name, $this->consume($name, null));
+    }
+
+    /**
+     * enforce() without the exception: false when refused, e.g. to show a form error instead of the 429 page
+     *
+     * @throws UnknownLimiterException
+     */
+    public function attempt(string $name): bool
+    {
+        return null === $this->consume($name, null);
+    }
+
+    /**
+     * Forgets the counter of enforce() / attempt() for the current key, e.g. "login" once logged in.
+     * Counters of #[RateLimit] are per presenter: not reset here.
+     *
+     * @throws UnknownLimiterException
+     */
+    public function reset(string $name): void
+    {
+        $definition = $this->limiters[$name] ?? throw UnknownLimiterException::named($name);
+
+        try {
+            $definition->factory->create($this->keyResolver->resolve($definition->key))->reset();
+        } catch (\Throwable $throwable) { // same fail-open as consume()
+            $this->log($throwable);
+        }
     }
 
     /**
@@ -48,7 +75,7 @@ final class RateLimiter
      */
     public function enforceInPresenter(string $name, string $presenter): void
     {
-        $this->consume($name, $presenter);
+        $this->refuse($name, $this->consume($name, $presenter));
     }
 
     /**
@@ -59,7 +86,10 @@ final class RateLimiter
         return $this->limiters;
     }
 
-    private function consume(string $name, ?string $presenter): void
+    /**
+     * @return null|int null when accepted, else the seconds to wait (at least 1)
+     */
+    private function consume(string $name, ?string $presenter): ?int
     {
         $definition = $this->limiters[$name] ?? throw UnknownLimiterException::named($name);
         $counter = (null === $presenter ? '' : $presenter . '|') . $this->keyResolver->resolve($definition->key);
@@ -71,16 +101,22 @@ final class RateLimiter
 
             $this->emit(new Hit($name, $presenter, $counter, $definition->policy, null, $throwable));
 
-            return;
+            return null;
         }
 
         $this->emit(new Hit($name, $presenter, $counter, $definition->policy, $rateLimit));
 
-        if ($rateLimit->isAccepted()) {
+        return $rateLimit->isAccepted()
+            ? null
+            : max(1, $rateLimit->getRetryAfter()->getTimestamp() - time());
+    }
+
+    private function refuse(string $name, ?int $retryAfter): void
+    {
+        if (null === $retryAfter) {
             return;
         }
 
-        $retryAfter = max(1, $rateLimit->getRetryAfter()->getTimestamp() - time());
         $this->response->setHeader('Retry-After', (string) $retryAfter);
 
         throw new TooManyRequestsException($name, $retryAfter);

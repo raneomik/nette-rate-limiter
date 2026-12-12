@@ -144,6 +144,45 @@ final class RateLimiterTest extends TestCase
         Assert::same('Home|client:203.0.113.7', $hits[1]->counter);
     }
 
+    public function testAttemptReturnsInsteadOfThrowing(): void
+    {
+        $rateLimiter = $this->rateLimiter(1);
+
+        Assert::true($rateLimiter->attempt('a'));
+        Assert::false($rateLimiter->attempt('a'));
+        Assert::null($this->response->getHeader('Retry-After'), 'no 429: the page answers itself');
+        Assert::exception(static fn () => $rateLimiter->enforce('a'), TooManyRequestsException::class);
+        Assert::exception(static fn (): bool => $rateLimiter->attempt('missing'), UnknownLimiterException::class);
+    }
+
+    public function testStorageFailureLetsAttemptThrough(): void
+    {
+        Assert::true($this->rateLimiter(1, new FailingStorage())->attempt('a'));
+    }
+
+    public function testResetForgetsTheCounter(): void
+    {
+        $rateLimiter = $this->rateLimiter(1);
+        $rateLimiter->enforce('a');
+        $rateLimiter->enforceInPresenter('a', 'Home');
+
+        $rateLimiter->reset('a');
+
+        Assert::true($rateLimiter->attempt('a'));
+        Assert::exception(static fn () => $rateLimiter->enforceInPresenter('a', 'Home'), TooManyRequestsException::class);
+        Assert::exception(static fn () => $rateLimiter->reset('missing'), UnknownLimiterException::class);
+    }
+
+    public function testResetFailureIsSwallowed(): void
+    {
+        Debugger::$logDirectory = __DIR__ . '/../output/' . uniqid('log-', true);
+        @mkdir(Debugger::$logDirectory, recursive: true);
+
+        $this->rateLimiter(1, new FailingStorage())->reset('a');
+
+        Assert::contains('storage down', (string) file_get_contents(Debugger::$logDirectory . '/exception.log'));
+    }
+
     public function testLimitersAreListed(): void
     {
         Assert::same(['a'], array_keys($this->rateLimiter(1)->limiters()));

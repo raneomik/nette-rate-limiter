@@ -14,7 +14,7 @@ final class ContainerFactory
 {
     private const string BaseConfig = <<<'NEON'
         extensions:
-        	rateLimiter: Raneomik\NetteRateLimiter\Bridge\DI\RateLimiterExtension(%debugMode%)
+        	rateLimiter: Raneomik\NetteRateLimiter\Bridge\DI\RateLimiterExtension
 
         application:
         	catchExceptions: false

@@ -18,8 +18,6 @@ final readonly class FileStorage implements StorageInterface
 {
     private const array StateClasses = [Window::class, SlidingWindow::class, TokenBucket::class]; // a bucket serializes its Rate as a string
 
-    private const int NoExpiration = 31_536_000; // a year: the policies always give one, the interface allows none
-
     public function __construct(
         private string $directory,
     ) {
@@ -30,7 +28,7 @@ final readonly class FileStorage implements StorageInterface
         $file = $this->file($limiterState->getId());
         @mkdir($this->directory, 0o777, true);
         file_put_contents($file, serialize($limiterState), \LOCK_EX);
-        touch($file, time() + ($limiterState->getExpirationTime() ?? self::NoExpiration));
+        touch($file, time() + (int) $limiterState->getExpirationTime()); // never null for the 3 policies
 
         // abandoned counters (a client that never comes back) are never fetched again: sweep now and then, like session GC
         if (1 === random_int(1, 1000)) {
