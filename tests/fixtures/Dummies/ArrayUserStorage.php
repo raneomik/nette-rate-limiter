@@ -32,7 +32,7 @@ final class ArrayUserStorage implements UserStorage
      */
     public function getState(): array
     {
-        return [$this->identity instanceof \Nette\Security\IIdentity, $this->identity, null];
+        return [$this->identity instanceof IIdentity, $this->identity, null];
     }
 
     public function setExpiration(?string $expire, bool $clearIdentity): void

@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Raneomik\NetteRateLimiter\Bridge\DI;
 
-use Nette;
 use Nette\Application\Application;
+use Nette\DI\CompilerExtension;
 use Nette\DI\Definitions\ServiceDefinition;
 use Nette\DI\Definitions\Statement;
 use Nette\DI\InvalidConfigurationException;
 use Nette\Schema\Expect;
+use Nette\Schema\Schema;
 use Psr\Cache\CacheItemPoolInterface;
 use Raneomik\NetteRateLimiter\Bridge\Application\AttributeEnforcer;
 use Raneomik\NetteRateLimiter\Bridge\Tracy\RateLimiterPanel;
@@ -33,7 +34,7 @@ use Tracy\Bar;
  * @phpstan-type Config array{storage: string, lock: false|string, debugger: ?bool, limiters: array<string, LimiterConfig>}
  * @phpstan-type SymfonyConfig array{id: string, policy: string, limit: int, interval?: string, rate?: array<string, mixed>}
  */
-final class RateLimiterExtension extends Nette\DI\CompilerExtension
+final class RateLimiterExtension extends CompilerExtension
 {
     private const array Policies = ['fixed_window', 'sliding_window', 'token_bucket'];
 
@@ -52,7 +53,7 @@ final class RateLimiterExtension extends Nette\DI\CompilerExtension
     private array $limiters = [];
 
     #[\Override]
-    public function getConfigSchema(): Nette\Schema\Schema
+    public function getConfigSchema(): Schema
     {
         return Expect::structure([
             // 'apcu' (files in %tempDir% where APCu is inactive) or '@service': a Symfony StorageInterface or a PSR-6 pool

@@ -13,6 +13,7 @@ use Nette\Security\User;
 use Raneomik\NetteRateLimiter\KeyResolver;
 use Raneomik\NetteRateLimiter\KeyType;
 use Tester\Assert;
+use Tester\Attributes\DataProvider;
 use Tester\TestCase;
 use Tests\Fixtures\Dummies\ArrayUserStorage;
 
@@ -40,9 +41,7 @@ final class KeyResolverTest extends TestCase
         yield 'no user service falls back to the client' => [KeyType::User, '203.0.113.7', null, 'client:203.0.113.7'];
     }
 
-    /**
-     * @dataProvider provideKeys
-     */
+    #[DataProvider('provideKeys')]
     public function testResolve(KeyType $type, ?string $remoteAddress, ?User $user, string $expected): void
     {
         $request = new Request(new UrlScript('http://localhost/'), remoteAddress: $remoteAddress);

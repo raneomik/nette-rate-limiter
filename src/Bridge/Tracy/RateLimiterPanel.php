@@ -8,9 +8,10 @@ use Raneomik\NetteRateLimiter\Hit;
 use Raneomik\NetteRateLimiter\LimiterDefinition;
 use Raneomik\NetteRateLimiter\Storage\ApcuStorage;
 use Raneomik\NetteRateLimiter\Storage\FileStorage;
-use Tracy;
+use Tracy\Helpers;
+use Tracy\IBarPanel;
 
-final class RateLimiterPanel implements Tracy\IBarPanel
+final class RateLimiterPanel implements IBarPanel
 {
     /**
      * Hits of this request (worker mode: of the requests without a bar before it too)
@@ -38,7 +39,7 @@ final class RateLimiterPanel implements Tracy\IBarPanel
 
     public function getTab(): string
     {
-        return Tracy\Helpers::capture(function (): void {
+        return Helpers::capture(function (): void {
             $icon = $this->icon();
             $hits = \count($this->hits);
             $blocked = \count(array_filter($this->hits, static fn (Hit $hit): bool => ! $hit->accepted()));
@@ -50,7 +51,7 @@ final class RateLimiterPanel implements Tracy\IBarPanel
 
     public function getPanel(): string
     {
-        return Tracy\Helpers::capture(function (): void {
+        return Helpers::capture(function (): void {
             $icon = $this->icon();
             $hits = $this->hits;
             $this->hits = [];

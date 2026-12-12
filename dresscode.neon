@@ -1,0 +1,33 @@
+# made to measure by `dresscode init`; run it again to see what has moved since, it writes nothing over this file
+use: [psr12, modernizations, deprecations]   # PSR-12 (the standard a fix changes the fewest files under), and the upgrades to newer PHP
+
+paths: [ecs.php, rector.php, src, tests]
+excludePaths:
+	- fixtures   # test data
+
+# the namespaces of the scope declare no function and no constant, so an unqualified name in a namespace
+# is resolved for certain; one declared later is reported until it is listed
+nameResolution: certain
+
+typeAnalysis: phpstan   # phpstan/phpstan is installed, so the rules get the types of the code
+
+file:
+	lineLength: 200   # your code, all 27 files
+
+naming:
+	constant: keep    # not checked: a fix would change 6 of 27 files
+
+# what ecs.php enforces beyond PSR-12
+imports:
+	unused: forbidden
+
+expressions:
+	comparison:
+		yoda: required
+
+literals:
+	arraySyntax:
+		array: short
+
+spacing:
+	anonymousClass: 'new class($a)'   # ECS ClassDefinitionFixer: no space before `(`

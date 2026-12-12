@@ -6,6 +6,7 @@ namespace Tests\Integration\Raneomik\NetteRateLimiter\DI;
 
 require \dirname(__DIR__, 2) . '/bootstrap.php';
 
+use Nette\DI\Container;
 use Nette\DI\InvalidConfigurationException;
 use Raneomik\NetteRateLimiter\Bridge\Tracy\RateLimiterPanel;
 use Raneomik\NetteRateLimiter\Exception\TooManyRequestsException;
@@ -17,6 +18,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\RateLimiter\Storage\CacheStorage;
 use Symfony\Component\RateLimiter\Storage\StorageInterface;
 use Tester\Assert;
+use Tester\Attributes\DataProvider;
 use Tester\TestCase;
 use Tests\Fixtures\ContainerFactory;
 use Tracy\Bar;
@@ -96,13 +98,11 @@ final class ExtensionTest extends TestCase
         yield 'unknown key' => ['broken: {policy: fixed_window, limit: 5, interval: 1 minute, key: ip}', '%A%broken%a%key%A%'];
     }
 
-    /**
-     * @dataProvider provideInvalidConfigurations
-     */
+    #[DataProvider('provideInvalidConfigurations')]
     public function testInvalidConfigurations(string $limiters, string $message): void
     {
         Assert::exception(
-            static fn (): \Nette\DI\Container => ContainerFactory::create("rateLimiter:\n\tlimiters:\n\t\t" . $limiters),
+            static fn (): Container => ContainerFactory::create("rateLimiter:\n\tlimiters:\n\t\t" . $limiters),
             InvalidConfigurationException::class,
             $message,
         );
@@ -129,7 +129,7 @@ final class ExtensionTest extends TestCase
         Assert::null($container->getByType(StorageInterface::class, false));
 
         Assert::exception(
-            static fn (): \Nette\DI\Container => ContainerFactory::create("services:\n\tsomethingElse: stdClass\nrateLimiter:\n\tstorage: @somethingElse"),
+            static fn (): Container => ContainerFactory::create("services:\n\tsomethingElse: stdClass\nrateLimiter:\n\tstorage: @somethingElse"),
             InvalidConfigurationException::class,
             'rateLimiter.storage: service "somethingElse" is a stdClass, not a %a%StorageInterface nor a %a%CacheItemPoolInterface.',
         );
@@ -138,7 +138,7 @@ final class ExtensionTest extends TestCase
     public function testStorageReferenceNeedsAt(): void
     {
         Assert::exception(
-            static fn (): \Nette\DI\Container => ContainerFactory::create(self::MemoryStorage . "rateLimiter:\n\tstorage: memory"),
+            static fn (): Container => ContainerFactory::create(self::MemoryStorage . "rateLimiter:\n\tstorage: memory"),
             InvalidConfigurationException::class,
             'rateLimiter.storage: "memory" is not a "@service" reference to an existing service.',
         );
@@ -229,7 +229,7 @@ final class ExtensionTest extends TestCase
         Assert::same($container->getService('myLock'), $container->getService('rateLimiter.lockFactory'));
 
         Assert::exception(
-            static fn (): \Nette\DI\Container => ContainerFactory::create("services:\n\tsomethingElse: stdClass\nrateLimiter:\n\tlock: @somethingElse"),
+            static fn (): Container => ContainerFactory::create("services:\n\tsomethingElse: stdClass\nrateLimiter:\n\tlock: @somethingElse"),
             InvalidConfigurationException::class,
             'rateLimiter.lock%a%somethingElse%a%',
         );
