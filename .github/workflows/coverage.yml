@@ -22,7 +22,7 @@ jobs:
       flags: apcu-semaphore
 
   coverage-files-flock:
-    uses: raneomik/php-ci/.github/workflows/php-coverage.yml@v1
+    uses: raneomik/php-ci/.github/workflows/php-coverage.yml@v2
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
