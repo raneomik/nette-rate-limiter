@@ -200,7 +200,6 @@ final class ExtensionTest extends TestCase
             NEON);
         $panel = $container->getByType(Bar::class)->getPanel('rateLimiter');
         Assert::type(RateLimiterPanel::class, $panel);
-        \assert($panel instanceof RateLimiterPanel);
 
         $container->getByType(RateLimiter::class)->enforce('a');
         $html = $panel->getPanel();

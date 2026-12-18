@@ -56,7 +56,6 @@ final class OnExceededTest extends TestCase
         ]);
 
         Assert::type(JsonResponse::class, $this->response);
-        \assert($this->response instanceof JsonResponse);
         $payload = (array) $this->response->getPayload();
         Assert::match('<div class="toast error">Slow down: retry in %d% s (cap).</div>', ((array) $payload['snippets'])['snippet--toasts'] ?? '');
     }
